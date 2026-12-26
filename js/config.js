@@ -25,11 +25,11 @@ window.ESURAU_CONFIG = {
     table: "teachers",
     barcodeCol: "barcode",
     nameCol: "name",
-    infoCol: null, // Update if your teachers table has a role/position column
+    infoCol: null,
     schoolCol: "school_id"
   },
 
-  // Prevent accidental double-scans (in minutes)
+  // Prevent accidental double-scans for murid & guru (in minutes)
   cooldownMinutes: 5,
 
   // Quick-select activities shown on the kiosk screen
@@ -38,6 +38,28 @@ window.ESURAU_CONFIG = {
     "PdP / Kelas Agama",
     "Bacaan Al-Quran",
     "Program Surau"
+  ],
+
+  // Fixed laminated barcodes placed beside the scanner
+  visitorBarcodes: {
+    guest: "VIS-TETAMU",
+    contractor: "VIS-KERJA",
+    vip: "VIS-VIP"
+  },
+
+  // Tap-only MCQ options for Normal Guest / Parent (VIS-TETAMU)
+  guestOptions: {
+    genders: ["Muslimin", "Muslimat"],
+    relations: ["Ibu Bapa Murid", "Saudara / Waris Murid", "Lain-lain"],
+    reasons: ["Solat", "Menunggu", "Berehat", "Program / Aktiviti Surau", "Lain-lain"]
+  },
+
+  // Quick-fill formal visit purposes for VIP (VIS-VIP)
+  vipPurposes: [
+    "Lawatan Rasmi",
+    "Pemantauan / Naziran",
+    "Penceramah / Program Surau",
+    "Solat / Ziarah"
   ],
 
   // Authorized Admin Emails (used by admin.html)

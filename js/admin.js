@@ -31,6 +31,7 @@
   const kpiMurid = document.getElementById("kpi-murid");
   const kpiGuru = document.getElementById("kpi-guru");
   const kpiTetamu = document.getElementById("kpi-tetamu");
+  const kpiTetamuSub = document.getElementById("kpi-tetamu-sub");
   const dailyChartImg = document.getElementById("daily-chart-img");
   const purposeChartImg = document.getElementById("purpose-chart-img");
   const tableCount = document.getElementById("table-count");
@@ -48,7 +49,7 @@
   let realtimeRenderTimer = null;
 
   // ==========================================
-  // DATE HELPERS (MALAYSIA TIMEZONE)
+  // DATE & FORMAT HELPERS (MALAYSIA TIMEZONE)
   // ==========================================
   function getMalaysiaDateStr(dateObj = new Date()) {
     return new Intl.DateTimeFormat("en-CA", {
@@ -82,7 +83,13 @@
   }
 
   function populatePurposeFilter() {
-    (cfg.purposes || []).forEach((p) => {
+    const allPurposes = new Set([
+      ...(cfg.purposes || []),
+      ...(cfg.guestOptions?.reasons || []),
+      ...(cfg.vipPurposes || [])
+    ]);
+
+    allPurposes.forEach((p) => {
       const opt = document.createElement("option");
       opt.value = p;
       opt.textContent = p;
@@ -96,6 +103,44 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function isVipRow(row) {
+    return row.user_type === "tetamu" && String(row.class_or_info || "").startsWith("[VIP]");
+  }
+
+  function isContractorRow(row) {
+    return row.user_type === "tetamu" && String(row.class_or_info || "").startsWith("[Kontraktor]");
+  }
+
+  function getCategoryDisplay(row) {
+    const info = String(row.class_or_info || "");
+    if (isVipRow(row)) {
+      return {
+        tagClass: "type-vip",
+        tagLabel: "VIP",
+        cleanInfo: info.replace(/^\[VIP\]\s*/, "")
+      };
+    }
+    if (isContractorRow(row)) {
+      return {
+        tagClass: "type-kontraktor",
+        tagLabel: "Kontraktor",
+        cleanInfo: info.replace(/^\[Kontraktor\]\s*/, "")
+      };
+    }
+    return {
+      tagClass: `type-${row.user_type}`,
+      tagLabel: row.user_type,
+      cleanInfo: info || "-"
+    };
+  }
+
+  function getBasePurpose(purposeStr) {
+    const raw = String(purposeStr || "").trim();
+    if (!raw) return "Lain-lain";
+    const splitIdx = raw.indexOf(" — ");
+    return splitIdx !== -1 ? raw.slice(0, splitIdx).trim() : raw;
   }
 
   function isWithinSelectedDates(logDate) {
@@ -324,8 +369,14 @@
     const searchVal = filterSearch.value.trim().toLowerCase();
 
     filteredLogs = fetchedLogs.filter((row) => {
-      if (typeVal !== "all" && row.user_type !== typeVal) return false;
-      if (purposeVal !== "all" && row.purpose !== purposeVal) return false;
+      if (typeVal === "murid" && row.user_type !== "murid") return false;
+      if (typeVal === "guru" && row.user_type !== "guru") return false;
+      if (typeVal === "tetamu" && row.user_type !== "tetamu") return false;
+      if (typeVal === "tetamu_umum" && !(row.user_type === "tetamu" && !isVipRow(row) && !isContractorRow(row))) return false;
+      if (typeVal === "kontraktor" && !isContractorRow(row)) return false;
+      if (typeVal === "vip" && !isVipRow(row)) return false;
+
+      if (purposeVal !== "all" && getBasePurpose(row.purpose) !== purposeVal) return false;
       if (searchVal) {
         const hay = `${row.full_name} ${row.class_or_info || ""} ${row.barcode || ""} ${row.purpose || ""}`.toLowerCase();
         if (!hay.includes(searchVal)) return false;
@@ -347,12 +398,18 @@
     const total = filteredLogs.length;
     const murid = filteredLogs.filter((r) => r.user_type === "murid").length;
     const guru = filteredLogs.filter((r) => r.user_type === "guru").length;
-    const tetamu = filteredLogs.filter((r) => r.user_type === "tetamu").length;
+    const tetamuRows = filteredLogs.filter((r) => r.user_type === "tetamu");
+    const vipCount = tetamuRows.filter(isVipRow).length;
+    const kontraktorCount = tetamuRows.filter(isContractorRow).length;
+    const umumCount = tetamuRows.length - vipCount - kontraktorCount;
 
     kpiTotal.textContent = total;
     kpiMurid.textContent = murid;
     kpiGuru.textContent = guru;
-    kpiTetamu.textContent = tetamu;
+    kpiTetamu.textContent = tetamuRows.length;
+    if (kpiTetamuSub) {
+      kpiTetamuSub.textContent = `Umum: ${umumCount} • Kontraktor: ${kontraktorCount} • VIP: ${vipCount}`;
+    }
     tableCount.textContent = `${total} rekod`;
   }
 
@@ -407,7 +464,7 @@
     // 2. Purpose Breakdown Doughnut Chart
     const purposeMap = {};
     filteredLogs.forEach((r) => {
-      const key = r.purpose || "Lain-lain";
+      const key = getBasePurpose(r.purpose);
       purposeMap[key] = (purposeMap[key] || 0) + 1;
     });
     const purposeLabels = Object.keys(purposeMap);
@@ -421,7 +478,18 @@
         datasets: [
           {
             data: purposeValues,
-            backgroundColor: ["#059669", "#2563eb", "#d97706", "#7c3aed", "#e11d48"]
+            backgroundColor: [
+              "#059669",
+              "#2563eb",
+              "#d97706",
+              "#7c3aed",
+              "#e11d48",
+              "#0891b2",
+              "#65a30d",
+              "#c026d3",
+              "#ea580c",
+              "#475569"
+            ]
           }
         ]
       },
@@ -451,20 +519,23 @@
     }
 
     logsTbody.innerHTML = filteredLogs
-      .map((row, idx) => `
+      .map((row, idx) => {
+        const cat = getCategoryDisplay(row);
+        return `
         <tr>
           <td>${idx + 1}</td>
           <td>${escapeHtml(row.log_date)}</td>
           <td>${formatMalaysiaTime(row.scanned_at)}</td>
           <td><strong>${escapeHtml(row.full_name)}</strong></td>
-          <td><span class="type-tag type-${escapeHtml(row.user_type)}">${escapeHtml(row.user_type)}</span></td>
-          <td>${escapeHtml(row.class_or_info || "-")}</td>
+          <td><span class="type-tag ${escapeHtml(cat.tagClass)}">${escapeHtml(cat.tagLabel)}</span></td>
+          <td>${escapeHtml(cat.cleanInfo)}</td>
           <td>${escapeHtml(row.purpose || "-")}</td>
           <td class="no-print">
             <button type="button" class="btn-delete" data-id="${row.id}">Padam</button>
           </td>
         </tr>
-      `)
+      `;
+      })
       .join("");
   }
 
@@ -493,16 +564,19 @@
     }
 
     const headers = ["Bil", "Tarikh", "Masa", "Nama Penuh", "Kategori", "Barkod", "Kelas / Maklumat", "Tujuan"];
-    const rows = filteredLogs.map((r, i) => [
-      i + 1,
-      r.log_date,
-      formatMalaysiaTime(r.scanned_at),
-      r.full_name,
-      r.user_type,
-      r.barcode || "",
-      r.class_or_info || "",
-      r.purpose || ""
-    ]);
+    const rows = filteredLogs.map((r, i) => {
+      const cat = getCategoryDisplay(r);
+      return [
+        i + 1,
+        r.log_date,
+        formatMalaysiaTime(r.scanned_at),
+        r.full_name,
+        cat.tagLabel,
+        r.barcode || "",
+        cat.cleanInfo,
+        r.purpose || ""
+      ];
+    });
 
     const csvContent = [headers, ...rows]
       .map((cols) => cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
