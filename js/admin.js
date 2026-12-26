@@ -47,6 +47,7 @@
   let purposeChartInstance = null;
   let realtimeChannel = null;
   let realtimeRenderTimer = null;
+  let activeLoadId = 0;
 
   // ==========================================
   // DATE & FORMAT HELPERS (MALAYSIA TIMEZONE)
@@ -61,7 +62,10 @@
   }
 
   function formatMalaysiaTime(isoString) {
-    return new Date(isoString).toLocaleTimeString("ms-MY", {
+    if (!isoString) return "-";
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "-";
+    return d.toLocaleTimeString("ms-MY", {
       timeZone: "Asia/Kuala_Lumpur",
       hour: "2-digit",
       minute: "2-digit",
@@ -236,17 +240,22 @@
   }
 
   async function fetchAdminProfile(userId) {
-    const { data, error } = await db
-      .from("profiles")
-      .select("full_name, role")
-      .eq("id", userId)
-      .maybeSingle();
+    try {
+      const { data, error } = await db
+        .from("profiles")
+        .select("full_name, role")
+        .eq("id", userId)
+        .maybeSingle();
 
-    if (error) {
-      console.warn("Gagal memuatkan profil admin:", error.message);
+      if (error) {
+        console.warn("Gagal memuatkan profil admin:", error.message);
+        return null;
+      }
+      return data;
+    } catch (err) {
+      console.warn("Ralat profil admin:", err);
       return null;
     }
-    return data;
   }
 
   async function applySession(session) {
@@ -329,38 +338,50 @@
   // DATA FETCHING & FILTERING
   // ==========================================
   async function loadLogs() {
+    const myLoadId = ++activeLoadId;
     const start = filterStart.value;
     const end = filterEnd.value;
 
     logsTbody.innerHTML = `<tr><td colspan="8" class="empty-state">Memuatkan data...</td></tr>`;
 
-    const PAGE_SIZE = 1000;
-    let allRows = [];
-    let from = 0;
+    try {
+      const PAGE_SIZE = 1000;
+      let allRows = [];
+      let from = 0;
 
-    while (true) {
-      let query = db
-        .from("surau_logs")
-        .select("*")
-        .order("scanned_at", { ascending: false })
-        .range(from, from + PAGE_SIZE - 1);
+      while (true) {
+        let query = db
+          .from("surau_logs")
+          .select("*")
+          .order("scanned_at", { ascending: false })
+          .range(from, from + PAGE_SIZE - 1);
 
-      if (start) query = query.gte("log_date", start);
-      if (end) query = query.lte("log_date", end);
+        if (start) query = query.gte("log_date", start);
+        if (end) query = query.lte("log_date", end);
 
-      const { data, error } = await query;
-      if (error) {
-        logsTbody.innerHTML = `<tr><td colspan="8" class="empty-state">Ralat memuatkan data: ${escapeHtml(error.message)}</td></tr>`;
-        return;
+        const { data, error } = await query;
+
+        // Ignore stale response if a newer loadLogs() already started
+        if (myLoadId !== activeLoadId) return;
+
+        if (error) {
+          logsTbody.innerHTML = `<tr><td colspan="8" class="empty-state">Ralat memuatkan data: ${escapeHtml(error.message)}</td></tr>`;
+          return;
+        }
+
+        allRows = allRows.concat(data || []);
+        if (!data || data.length < PAGE_SIZE) break;
+        from += PAGE_SIZE;
       }
 
-      allRows = allRows.concat(data || []);
-      if (!data || data.length < PAGE_SIZE) break;
-      from += PAGE_SIZE;
+      if (myLoadId !== activeLoadId) return;
+      fetchedLogs = allRows;
+      applyLocalFilters(true);
+    } catch (err) {
+      if (myLoadId !== activeLoadId) return;
+      console.error("Ralat rangkaian loadLogs:", err);
+      logsTbody.innerHTML = `<tr><td colspan="8" class="empty-state">Ralat sambungan: ${escapeHtml(err.message || err)}</td></tr>`;
     }
-
-    fetchedLogs = allRows;
-    applyLocalFilters(true);
   }
 
   function applyLocalFilters(animateCharts = true) {
@@ -386,9 +407,10 @@
 
     printRangeLabel.textContent = `Tempoh: ${filterStart.value || "-"} hingga ${filterEnd.value || "-"} | Jumlah Rekod: ${filteredLogs.length}`;
 
+    // Render KPIs and Table first so chart errors can never block the records list
     renderKpis();
-    renderCharts(animateCharts);
     renderTable();
+    renderCharts(animateCharts);
   }
 
   // ==========================================
@@ -417,92 +439,119 @@
   // RENDER CHARTS & PRINT SNAPSHOTS
   // ==========================================
   function syncPrintChartImages() {
-    if (dailyChartInstance && dailyChartImg) {
-      dailyChartImg.src = dailyChartInstance.toBase64Image("image/png", 1);
+    try {
+      if (dailyChartInstance && dailyChartImg && dailyChartInstance.ctx) {
+        dailyChartImg.src = dailyChartInstance.toBase64Image("image/png", 1);
+      }
+      if (purposeChartInstance && purposeChartImg && purposeChartInstance.ctx) {
+        purposeChartImg.src = purposeChartInstance.toBase64Image("image/png", 1);
+      }
+    } catch (err) {
+      console.warn("Gagal jana imej cetakan carta:", err);
     }
-    if (purposeChartInstance && purposeChartImg) {
-      purposeChartImg.src = purposeChartInstance.toBase64Image("image/png", 1);
+  }
+
+  function safeDestroyChart(canvasId, instance) {
+    try {
+      if (instance) instance.destroy();
+      const existing = typeof Chart !== "undefined" ? Chart.getChart(canvasId) : null;
+      if (existing) existing.destroy();
+    } catch (err) {
+      console.warn(`Gagal kosongkan carta ${canvasId}:`, err);
     }
   }
 
   function renderCharts(animate = true) {
+    if (typeof Chart === "undefined") {
+      console.error("Chart.js gagal dimuatkan daripada CDN.");
+      return;
+    }
+
     const animationOpt = animate ? { onComplete: syncPrintChartImages } : false;
 
     // 1. Daily Usage Bar Chart
-    const dailyMap = {};
-    filteredLogs.forEach((r) => {
-      dailyMap[r.log_date] = (dailyMap[r.log_date] || 0) + 1;
-    });
-    const dailyLabels = Object.keys(dailyMap).sort();
-    const dailyValues = dailyLabels.map((d) => dailyMap[d]);
+    try {
+      const dailyMap = {};
+      filteredLogs.forEach((r) => {
+        dailyMap[r.log_date] = (dailyMap[r.log_date] || 0) + 1;
+      });
+      const dailyLabels = Object.keys(dailyMap).sort();
+      const dailyValues = dailyLabels.map((d) => dailyMap[d]);
 
-    if (dailyChartInstance) dailyChartInstance.destroy();
-    dailyChartInstance = new Chart(document.getElementById("daily-chart"), {
-      type: "bar",
-      data: {
-        labels: dailyLabels,
-        datasets: [
-          {
-            label: "Bilangan Pengguna",
-            data: dailyValues,
-            backgroundColor: "#10b981",
-            borderRadius: 6,
-            maxBarThickness: 48
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        devicePixelRatio: 2,
-        animation: animationOpt,
-        plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-      }
-    });
+      safeDestroyChart("daily-chart", dailyChartInstance);
+      dailyChartInstance = new Chart(document.getElementById("daily-chart"), {
+        type: "bar",
+        data: {
+          labels: dailyLabels,
+          datasets: [
+            {
+              label: "Bilangan Pengguna",
+              data: dailyValues,
+              backgroundColor: "#10b981",
+              borderRadius: 6,
+              maxBarThickness: 48
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          devicePixelRatio: 2,
+          animation: animationOpt,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    } catch (err) {
+      console.error("Ralat carta harian:", err);
+    }
 
     // 2. Purpose Breakdown Doughnut Chart
-    const purposeMap = {};
-    filteredLogs.forEach((r) => {
-      const key = getBasePurpose(r.purpose);
-      purposeMap[key] = (purposeMap[key] || 0) + 1;
-    });
-    const purposeLabels = Object.keys(purposeMap);
-    const purposeValues = purposeLabels.map((k) => purposeMap[k]);
+    try {
+      const purposeMap = {};
+      filteredLogs.forEach((r) => {
+        const key = getBasePurpose(r.purpose);
+        purposeMap[key] = (purposeMap[key] || 0) + 1;
+      });
+      const purposeLabels = Object.keys(purposeMap);
+      const purposeValues = purposeLabels.map((k) => purposeMap[k]);
 
-    if (purposeChartInstance) purposeChartInstance.destroy();
-    purposeChartInstance = new Chart(document.getElementById("purpose-chart"), {
-      type: "doughnut",
-      data: {
-        labels: purposeLabels,
-        datasets: [
-          {
-            data: purposeValues,
-            backgroundColor: [
-              "#059669",
-              "#2563eb",
-              "#d97706",
-              "#7c3aed",
-              "#e11d48",
-              "#0891b2",
-              "#65a30d",
-              "#c026d3",
-              "#ea580c",
-              "#475569"
-            ]
+      safeDestroyChart("purpose-chart", purposeChartInstance);
+      purposeChartInstance = new Chart(document.getElementById("purpose-chart"), {
+        type: "doughnut",
+        data: {
+          labels: purposeLabels,
+          datasets: [
+            {
+              data: purposeValues,
+              backgroundColor: [
+                "#059669",
+                "#2563eb",
+                "#d97706",
+                "#7c3aed",
+                "#e11d48",
+                "#0891b2",
+                "#65a30d",
+                "#c026d3",
+                "#ea580c",
+                "#475569"
+              ]
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          devicePixelRatio: 2,
+          animation: animationOpt,
+          plugins: {
+            legend: { position: "bottom" }
           }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        devicePixelRatio: 2,
-        animation: animationOpt,
-        plugins: {
-          legend: { position: "bottom" }
         }
-      }
-    });
+      });
+    } catch (err) {
+      console.error("Ralat carta tujuan:", err);
+    }
 
     if (!animate) {
       syncPrintChartImages();
