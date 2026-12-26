@@ -26,7 +26,7 @@
   const btnCsv = document.getElementById("btn-csv");
   const btnPrint = document.getElementById("btn-print");
 
-  // KPI, Chart Image & Table Elements
+  // KPI, Chart Image, Signature & Table Elements
   const kpiTotal = document.getElementById("kpi-total");
   const kpiMurid = document.getElementById("kpi-murid");
   const kpiGuru = document.getElementById("kpi-guru");
@@ -36,6 +36,8 @@
   const tableCount = document.getElementById("table-count");
   const logsTbody = document.getElementById("logs-tbody");
   const printRangeLabel = document.getElementById("print-range-label");
+  const sigAdminName = document.getElementById("sig-admin-name");
+  const sigAdminRole = document.getElementById("sig-admin-role");
 
   // State
   let fetchedLogs = [];
@@ -95,7 +97,7 @@
   }
 
   // ==========================================
-  // AUTHENTICATION & ACCESS CHECK
+  // AUTHENTICATION & PROFILE LOOKUP
   // ==========================================
   function isAllowedAdmin(email) {
     const normalized = String(email || "").trim().toLowerCase();
@@ -111,12 +113,28 @@
     loginErrorBox.classList.add("hidden");
   }
 
+  async function fetchAdminProfile(userId) {
+    const { data, error } = await db
+      .from("profiles")
+      .select("full_name, role")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (error) {
+      console.warn("Gagal memuatkan profil admin:", error.message);
+      return null;
+    }
+    return data;
+  }
+
   async function applySession(session) {
     if (!session || !session.user) {
       loginView.classList.remove("hidden");
       dashboardView.classList.add("hidden");
       logoutBtn.classList.add("hidden");
       adminEmailDisplay.classList.add("hidden");
+      adminEmailDisplay.textContent = "";
+      adminEmailDisplay.removeAttribute("title");
       return;
     }
 
@@ -128,8 +146,18 @@
     }
 
     hideLoginError();
-    adminEmailDisplay.textContent = email;
+
+    const profile = await fetchAdminProfile(session.user.id);
+    const displayName = profile?.full_name?.trim() || email;
+    const displayRole = profile?.role?.trim() || "Penyelaras / Admin E-Surau";
+
+    adminEmailDisplay.textContent = displayName;
+    adminEmailDisplay.title = email;
     adminEmailDisplay.classList.remove("hidden");
+
+    if (sigAdminName) sigAdminName.textContent = displayName;
+    if (sigAdminRole) sigAdminRole.textContent = displayRole;
+
     logoutBtn.classList.remove("hidden");
     loginView.classList.add("hidden");
     dashboardView.classList.remove("hidden");
