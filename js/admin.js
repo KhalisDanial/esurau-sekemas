@@ -44,6 +44,8 @@
   let filteredLogs = [];
   let dailyChartInstance = null;
   let purposeChartInstance = null;
+  let realtimeChannel = null;
+  let realtimeRenderTimer = null;
 
   // ==========================================
   // DATE HELPERS (MALAYSIA TIMEZONE)
@@ -96,6 +98,81 @@
       .replace(/"/g, "&quot;");
   }
 
+  function isWithinSelectedDates(logDate) {
+    const start = filterStart.value;
+    const end = filterEnd.value;
+    if (start && logDate < start) return false;
+    if (end && logDate > end) return false;
+    return true;
+  }
+
+  // ==========================================
+  // SUPABASE REALTIME SUBSCRIPTION
+  // ==========================================
+  function unsubscribeRealtime() {
+    if (realtimeChannel) {
+      db.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+  }
+
+  function scheduleRealtimeRender() {
+    clearTimeout(realtimeRenderTimer);
+    realtimeRenderTimer = setTimeout(() => {
+      applyLocalFilters(false);
+    }, 250);
+  }
+
+  function subscribeRealtime() {
+    unsubscribeRealtime();
+
+    realtimeChannel = db
+      .channel("esurau-logs-live")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "surau_logs" },
+        (payload) => {
+          const newRow = payload.new;
+          if (!newRow || !isWithinSelectedDates(newRow.log_date)) return;
+          if (fetchedLogs.some((r) => String(r.id) === String(newRow.id))) return;
+
+          fetchedLogs.unshift(newRow);
+          fetchedLogs.sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at));
+          scheduleRealtimeRender();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "surau_logs" },
+        (payload) => {
+          const oldId = payload.old?.id;
+          if (oldId == null) return;
+
+          const beforeLen = fetchedLogs.length;
+          fetchedLogs = fetchedLogs.filter((r) => String(r.id) !== String(oldId));
+          if (fetchedLogs.length !== beforeLen) {
+            scheduleRealtimeRender();
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "surau_logs" },
+        (payload) => {
+          const updated = payload.new;
+          if (!updated) return;
+
+          fetchedLogs = fetchedLogs.filter((r) => String(r.id) !== String(updated.id));
+          if (isWithinSelectedDates(updated.log_date)) {
+            fetchedLogs.unshift(updated);
+            fetchedLogs.sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at));
+          }
+          scheduleRealtimeRender();
+        }
+      )
+      .subscribe();
+  }
+
   // ==========================================
   // AUTHENTICATION & PROFILE LOOKUP
   // ==========================================
@@ -129,6 +206,7 @@
 
   async function applySession(session) {
     if (!session || !session.user) {
+      unsubscribeRealtime();
       loginView.classList.remove("hidden");
       dashboardView.classList.add("hidden");
       logoutBtn.classList.add("hidden");
@@ -140,6 +218,7 @@
 
     const email = session.user.email;
     if (!isAllowedAdmin(email)) {
+      unsubscribeRealtime();
       await db.auth.signOut();
       showLoginError(`Akaun ${email} tidak dibenarkan mengakses Panel Admin E-Surau.`);
       return;
@@ -163,6 +242,7 @@
     dashboardView.classList.remove("hidden");
 
     await loadLogs();
+    subscribeRealtime();
   }
 
   loginForm.addEventListener("submit", async (e) => {
@@ -194,6 +274,7 @@
   });
 
   logoutBtn.addEventListener("click", async () => {
+    unsubscribeRealtime();
     await db.auth.signOut();
     loginForm.reset();
     await applySession(null);
@@ -234,10 +315,10 @@
     }
 
     fetchedLogs = allRows;
-    applyLocalFilters();
+    applyLocalFilters(true);
   }
 
-  function applyLocalFilters() {
+  function applyLocalFilters(animateCharts = true) {
     const typeVal = filterType.value;
     const purposeVal = filterPurpose.value;
     const searchVal = filterSearch.value.trim().toLowerCase();
@@ -255,7 +336,7 @@
     printRangeLabel.textContent = `Tempoh: ${filterStart.value || "-"} hingga ${filterEnd.value || "-"} | Jumlah Rekod: ${filteredLogs.length}`;
 
     renderKpis();
-    renderCharts();
+    renderCharts(animateCharts);
     renderTable();
   }
 
@@ -287,7 +368,9 @@
     }
   }
 
-  function renderCharts() {
+  function renderCharts(animate = true) {
+    const animationOpt = animate ? { onComplete: syncPrintChartImages } : false;
+
     // 1. Daily Usage Bar Chart
     const dailyMap = {};
     filteredLogs.forEach((r) => {
@@ -315,9 +398,7 @@
         responsive: true,
         maintainAspectRatio: false,
         devicePixelRatio: 2,
-        animation: {
-          onComplete: syncPrintChartImages
-        },
+        animation: animationOpt,
         plugins: { legend: { display: false } },
         scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
       }
@@ -348,14 +429,16 @@
         responsive: true,
         maintainAspectRatio: false,
         devicePixelRatio: 2,
-        animation: {
-          onComplete: syncPrintChartImages
-        },
+        animation: animationOpt,
         plugins: {
           legend: { position: "bottom" }
         }
       }
     });
+
+    if (!animate) {
+      syncPrintChartImages();
+    }
   }
 
   // ==========================================
@@ -440,6 +523,7 @@
   });
 
   window.addEventListener("beforeprint", syncPrintChartImages);
+  window.addEventListener("beforeunload", unsubscribeRealtime);
 
   // ==========================================
   // EVENT LISTENERS & INIT
@@ -457,9 +541,9 @@
   btnRefresh.addEventListener("click", loadLogs);
   filterStart.addEventListener("change", loadLogs);
   filterEnd.addEventListener("change", loadLogs);
-  filterType.addEventListener("change", applyLocalFilters);
-  filterPurpose.addEventListener("change", applyLocalFilters);
-  filterSearch.addEventListener("input", applyLocalFilters);
+  filterType.addEventListener("change", () => applyLocalFilters(true));
+  filterPurpose.addEventListener("change", () => applyLocalFilters(true));
+  filterSearch.addEventListener("input", () => applyLocalFilters(false));
 
   populatePurposeFilter();
   setMonthRange();

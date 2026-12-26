@@ -30,7 +30,7 @@ window.ESURAU_CONFIG = {
   },
 
   // Prevent accidental double-scans (in minutes)
-  cooldownMinutes: 3,
+  cooldownMinutes: 5,
 
   // Quick-select activities shown on the kiosk screen
   purposes: [

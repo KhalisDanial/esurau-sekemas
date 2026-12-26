@@ -2,6 +2,7 @@
   const cfg = window.ESURAU_CONFIG;
   const db = window.db;
   const MY_TZ = "Asia/Kuala_Lumpur";
+  const COOLDOWN_STORAGE_KEY = "esurau_scan_cooldowns_v1";
 
   // DOM Elements
   const barcodeInput = document.getElementById("barcode-input");
@@ -29,7 +30,57 @@
   let sessionCount = 0;
   let feedbackTimer = null;
   let audioCtx = null;
-  const recentScanTimestamps = new Map(); // barcode -> timestamp ms
+  const cooldownMinutes = cfg.cooldownMinutes || 5;
+  const cooldownMs = cooldownMinutes * 60 * 1000;
+  const recentScanTimestamps = loadCooldownCache();
+
+  // ==========================================
+  // COOLDOWN CACHE (SURVIVES PAGE REFRESH)
+  // ==========================================
+  function loadCooldownCache() {
+    const map = new Map();
+    try {
+      const raw = localStorage.getItem(COOLDOWN_STORAGE_KEY);
+      if (!raw) return map;
+      const parsed = JSON.parse(raw);
+      const now = Date.now();
+      Object.entries(parsed).forEach(([code, ts]) => {
+        if (typeof ts === "number" && now - ts < cooldownMs) {
+          map.set(code, ts);
+        }
+      });
+    } catch (_) {
+      // Fallback to in-memory Map if storage is blocked
+    }
+    return map;
+  }
+
+  function saveCooldownTimestamp(barcode, timestampMs = Date.now()) {
+    recentScanTimestamps.set(barcode, timestampMs);
+    const now = Date.now();
+    const cleaned = {};
+    recentScanTimestamps.forEach((ts, code) => {
+      if (now - ts < cooldownMs) {
+        cleaned[code] = ts;
+      } else {
+        recentScanTimestamps.delete(code);
+      }
+    });
+    try {
+      localStorage.setItem(COOLDOWN_STORAGE_KEY, JSON.stringify(cleaned));
+    } catch (_) {
+      // Ignore storage quota or privacy-mode errors
+    }
+  }
+
+  function formatRemainingTime(totalSeconds) {
+    const secs = Math.max(1, Math.ceil(totalSeconds));
+    const mins = Math.floor(secs / 60);
+    const remSecs = secs % 60;
+    if (mins > 0 && remSecs > 0) return `${mins} minit ${remSecs} saat`;
+    if (mins > 0) return `${mins} minit`;
+    return `${remSecs} saat`;
+  }
 
   // ==========================================
   // LIVE CLOCK (MALAYSIA TIME)
@@ -99,7 +150,6 @@
     guestPurposeSelect.innerHTML = "";
 
     cfg.purposes.forEach((purpose) => {
-      // Kiosk pill
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "purpose-pill" + (purpose === activePurpose ? " active" : "");
@@ -111,7 +161,6 @@
       });
       purposePillsEl.appendChild(btn);
 
-      // Guest dropdown option
       const opt = document.createElement("option");
       opt.value = purpose;
       opt.textContent = purpose;
@@ -165,7 +214,6 @@
     `;
     recentList.prepend(li);
 
-    // Keep DOM lightweight on long kiosk sessions (max 50 visible items)
     while (recentList.children.length > 50) {
       recentList.removeChild(recentList.lastElementChild);
     }
@@ -189,7 +237,6 @@
     }
   }
 
-  // Keep scanner focused when clicking empty kiosk areas
   document.addEventListener("click", (e) => {
     if (!isModalOpen() && !e.target.closest("a, button, input, select")) {
       focusScanner();
@@ -200,7 +247,6 @@
   // LOOKUP PERSON IN EXISTING TABLES
   // ==========================================
   async function lookupBarcode(barcode) {
-    // 1. Check Students table
     if (cfg.students && cfg.students.table) {
       const s = cfg.students;
       const cols = [s.barcodeCol, s.nameCol, s.infoCol].filter(Boolean).join(", ");
@@ -221,7 +267,6 @@
       }
     }
 
-    // 2. Check Staff/Teachers table
     if (cfg.staff && cfg.staff.table) {
       const t = cfg.staff;
       const cols = [t.barcodeCol, t.nameCol, t.infoCol].filter(Boolean).join(", ");
@@ -250,7 +295,7 @@
   // ==========================================
   async function insertSurauLog(payload) {
     const { error } = await db.from("surau_logs").insert([payload]);
-    if (error) throw new Error(`Gagal simpan rekod: ${error.message}`);
+    if (error) throw new Error(error.message);
   }
 
   // ==========================================
@@ -260,15 +305,15 @@
     const barcode = rawCode.trim().toUpperCase();
     if (!barcode || isProcessing) return;
 
-    // Duplicate cooldown check
+    // Fast client-side 5-minute duplicate cooldown check
     const lastScan = recentScanTimestamps.get(barcode);
-    const cooldownMs = (cfg.cooldownMinutes || 3) * 60 * 1000;
     if (lastScan && Date.now() - lastScan < cooldownMs) {
+      const remainingSecs = (cooldownMs - (Date.now() - lastScan)) / 1000;
       playBeep("error");
       setFeedback(
         "warning",
         "Imbasan Berulang Dikesan",
-        `Barkod ${barcode} baru sahaja direkodkan. Sila tunggu ${cfg.cooldownMinutes} minit sebelum imbas semula.`,
+        `Barkod ${barcode} baru sahaja direkodkan. Sila tunggu ${formatRemainingTime(remainingSecs)} sebelum imbas semula.`,
         true
       );
       return;
@@ -300,7 +345,7 @@
       };
 
       await insertSurauLog(logRecord);
-      recentScanTimestamps.set(barcode, Date.now());
+      saveCooldownTimestamp(barcode, Date.now());
 
       playBeep("success");
       setFeedback(
@@ -311,9 +356,23 @@
       );
       addToRecentFeed(logRecord);
     } catch (err) {
+      const cooldownMatch = String(err.message || "").match(/COOLDOWN_ACTIVE:(\d+)/);
+      if (cooldownMatch) {
+        const secsLeft = parseInt(cooldownMatch[1], 10);
+        saveCooldownTimestamp(barcode, Date.now() - (cooldownMs - secsLeft * 1000));
+        playBeep("error");
+        setFeedback(
+          "warning",
+          "Imbasan Berulang Dikesan",
+          `Barkod ${barcode} baru sahaja direkodkan. Sila tunggu ${formatRemainingTime(secsLeft)} sebelum imbas semula.`,
+          true
+        );
+        return;
+      }
+
       console.error(err);
       playBeep("error");
-      setFeedback("error", "Ralat Sistem", err.message, true);
+      setFeedback("error", "Ralat Sistem", `Gagal simpan rekod: ${err.message}`, true);
     } finally {
       isProcessing = false;
       focusScanner();
@@ -348,7 +407,6 @@
   closeGuestBtn.addEventListener("click", closeGuestModal);
   cancelGuestBtn.addEventListener("click", closeGuestModal);
 
-  // Close modal when clicking outside the dialog card or pressing Escape
   guestModal.addEventListener("click", (e) => {
     if (e.target === guestModal) {
       closeGuestModal();
