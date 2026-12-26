@@ -32,6 +32,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
 }
 
 /* Header */
@@ -50,11 +51,13 @@ body {
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
 }
 
 .brand-icon {
   width: 48px;
   height: 48px;
+  flex-shrink: 0;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.16);
   display: grid;
@@ -75,7 +78,8 @@ body {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .clock-box {
@@ -246,6 +250,7 @@ body {
   cursor: pointer;
   border: none;
   text-decoration: none;
+  text-align: center;
   transition: opacity 0.15s ease, transform 0.1s ease;
 }
 
@@ -315,6 +320,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   padding-bottom: 14px;
   border-bottom: 1px solid #e5e7eb;
   margin-bottom: 12px;
@@ -331,6 +337,7 @@ body {
   padding: 4px 12px;
   border-radius: 999px;
   font-size: 0.9rem;
+  white-space: nowrap;
 }
 
 .recent-list {
@@ -462,6 +469,10 @@ body {
   background: rgba(255, 255, 255, 0.16);
   padding: 6px 12px;
   border-radius: 999px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Login View */
@@ -522,6 +533,7 @@ body {
   border: 1.5px solid var(--border);
   border-radius: 8px;
   font-size: 0.9rem;
+  background: #ffffff;
 }
 
 .toolbar-actions {
@@ -599,6 +611,7 @@ body {
 /* Table */
 .table-responsive {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -642,7 +655,9 @@ body {
   background: #fecaca;
 }
 
-/* Responsive Breakpoints */
+/* ==========================================
+   RESPONSIVE BREAKPOINTS (TABLET & MOBILE)
+========================================== */
 @media (max-width: 900px) {
   .kpi-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -655,6 +670,148 @@ body {
 @media (max-width: 860px) {
   .kiosk-layout {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 14px 16px;
+    gap: 12px;
+  }
+
+  .brand {
+    width: 100%;
+    gap: 12px;
+  }
+
+  .brand-icon {
+    width: 42px;
+    height: 42px;
+    font-size: 22px;
+  }
+
+  .brand h1 {
+    font-size: 1.18rem;
+  }
+
+  .subtitle {
+    font-size: 0.78rem;
+  }
+
+  .topbar-right {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .clock-box {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  }
+
+  .live-time {
+    font-size: 1.15rem;
+  }
+
+  .admin-email {
+    width: 100%;
+    text-align: center;
+    font-size: 0.8rem;
+    padding: 6px 10px;
+  }
+
+  .topbar-right .btn {
+    flex: 1 1 calc(50% - 4px);
+    padding: 9px 10px;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .admin-layout,
+  .kiosk-layout {
+    margin: 14px auto;
+    padding: 0 12px 32px;
+    gap: 14px;
+  }
+
+  .card {
+    padding: 16px;
+    border-radius: 12px;
+  }
+
+  .filter-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .toolbar-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .quick-range-group,
+  .export-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  #btn-refresh {
+    grid-column: 1 / -1;
+  }
+
+  .toolbar-actions .btn {
+    width: 100%;
+    padding: 10px 8px;
+  }
+
+  .kpi-grid {
+    gap: 10px;
+  }
+
+  .kpi-card {
+    padding: 14px;
+  }
+
+  .kpi-label {
+    font-size: 0.8rem;
+  }
+
+  .kpi-value {
+    font-size: 1.6rem;
+  }
+
+  .chart-wrap {
+    height: 220px;
+  }
+
+  .feed-header h2 {
+    font-size: 1rem;
+  }
+
+  .data-table {
+    font-size: 0.82rem;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 8px 10px;
+  }
+
+  .scan-box {
+    padding: 16px;
+  }
+
+  .barcode-input {
+    font-size: 1.05rem;
+    padding: 12px;
   }
 }
 
@@ -674,6 +831,7 @@ body {
 
   body {
     background: #ffffff;
+    overflow-x: visible;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
