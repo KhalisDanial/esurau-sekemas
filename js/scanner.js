@@ -379,6 +379,19 @@
     }
   }
 
+  // Force live uppercase input while preserving cursor position
+  barcodeInput.addEventListener("input", () => {
+    const start = barcodeInput.selectionStart;
+    const end = barcodeInput.selectionEnd;
+    const upper = barcodeInput.value.toUpperCase();
+    if (barcodeInput.value !== upper) {
+      barcodeInput.value = upper;
+      if (start !== null && end !== null) {
+        barcodeInput.setSelectionRange(start, end);
+      }
+    }
+  });
+
   barcodeInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();

@@ -183,10 +183,15 @@ body {
   padding: 14px 18px;
   font-size: 1.2rem;
   text-align: center;
+  text-transform: uppercase;
   border: 2px solid var(--primary);
   border-radius: 10px;
   outline: none;
   background: #ffffff;
+}
+
+.barcode-input::placeholder {
+  text-transform: none;
 }
 
 .barcode-input:focus {
