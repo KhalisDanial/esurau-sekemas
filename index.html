@@ -77,96 +77,122 @@
     </aside>
   </main>
 
-  <!-- 1. Normal Guest / Parent MCQ Modal (VIS-TETAMU) -->
-  <div id="guest-mcq-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guest-mcq-title">
-    <div class="modal-card modal-wide">
-      <div class="modal-header">
-        <div>
-          <h2 id="guest-mcq-title">Daftar Kehadiran Tetamu</h2>
-          <p class="modal-subtitle">Sila pilih jawapan di bawah (tanpa perlu menaip).</p>
-        </div>
-        <button type="button" id="close-guest-mcq-btn" class="icon-close" aria-label="Tutup">&times;</button>
-      </div>
-
-      <form id="guest-mcq-form" class="guest-form">
-        <div class="mcq-group">
-          <span class="mcq-label">1. Jantina *</span>
-          <div id="guest-gender-options" class="mcq-grid mcq-grid-2"></div>
-        </div>
-
-        <div class="mcq-group">
-          <span class="mcq-label">2. Kategori / Hubungan *</span>
-          <div id="guest-relation-options" class="mcq-grid"></div>
-        </div>
-
-        <div class="mcq-group">
-          <span class="mcq-label">3. Tujuan Masuk Surau *</span>
-          <div id="guest-reason-options" class="mcq-grid"></div>
-        </div>
-
-        <div id="guest-mcq-error" class="feedback-box error hidden">
-          <div class="feedback-detail">Sila lengkapkan ketiga-tiga pilihan di atas sebelum menghantar.</div>
-        </div>
-
-        <div class="modal-actions">
-          <button type="button" id="cancel-guest-mcq-btn" class="btn btn-secondary">Batal</button>
-          <button type="submit" id="submit-guest-mcq-btn" class="btn btn-primary">Sahkan &amp; Rekod</button>
-        </div>
-      </form>
+  <!-- ==========================================
+       1. FULL-SCREEN NORMAL GUEST WIZARD (VIS-TETAMU)
+  ========================================== -->
+  <section id="guest-screen" class="fs-overlay fs-guest hidden" role="dialog" aria-modal="true" aria-labelledby="guest-question-title">
+    <div class="fs-topbar">
+      <div class="fs-badge">🕌 Daftar Tetamu Surau</div>
+      <div id="guest-step-label" class="fs-step-label">Langkah 1 daripada 3</div>
+      <button type="button" id="close-guest-screen-btn" class="fs-close-btn">&times; Batal</button>
     </div>
-  </div>
 
-  <!-- 2. Contractor / Worker Modal (VIS-KERJA) -->
-  <div id="contractor-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="contractor-modal-title">
-    <div class="modal-card">
-      <div class="modal-header">
-        <div>
-          <h2 id="contractor-modal-title">Daftar Kontraktor / Pekerja</h2>
-          <p class="modal-subtitle">Rekod masuk penyelenggaraan atau urusan kerja di surau.</p>
-        </div>
-        <button type="button" id="close-contractor-btn" class="icon-close" aria-label="Tutup">&times;</button>
-      </div>
-
-      <form id="contractor-form" class="guest-form">
-        <div class="form-group">
-          <label for="contractor-name">Nama Penuh *</label>
-          <input type="text" id="contractor-name" required placeholder="Contoh: Mohd Hafiz bin Ismail" />
-        </div>
-
-        <div class="form-group">
-          <label for="contractor-company">Nama Syarikat / Agensi *</label>
-          <input type="text" id="contractor-company" required placeholder="Contoh: Syarikat Penyelenggaraan Maju" />
-        </div>
-
-        <div class="form-group">
-          <label for="contractor-purpose">Tujuan / Kerja Dilaksanakan *</label>
-          <input type="text" id="contractor-purpose" required placeholder="Contoh: Servis penyaman udara / Pendawaian" />
-        </div>
-
-        <div class="modal-actions">
-          <button type="button" id="cancel-contractor-btn" class="btn btn-secondary">Batal</button>
-          <button type="submit" id="submit-contractor-btn" class="btn btn-primary">Rekod Kehadiran</button>
-        </div>
-      </form>
+    <div class="fs-progress-track">
+      <div id="guest-progress-bar" class="fs-progress-fill" style="width: 33%;"></div>
     </div>
-  </div>
 
-  <!-- 3. Ceremonial VIP Modal (VIS-VIP) -->
-  <div id="vip-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vip-modal-title">
-    <div class="modal-card modal-vip">
-      <div class="vip-banner">
-        <button type="button" id="close-vip-btn" class="icon-close icon-close-light" aria-label="Tutup">&times;</button>
-        <div class="vip-emblem" aria-hidden="true">🕌</div>
-        <div class="vip-kicker">BUKU PELAWAT KEHORMAT</div>
-        <h2 id="vip-modal-title">Selamat Datang ke Surau SEKEMAS</h2>
-        <p class="vip-school">Sekolah Kebangsaan Muhammad Saman</p>
+    <div class="fs-stage">
+      <!-- Interactive Big Question View -->
+      <div id="guest-question-view" class="fs-question-wrap">
+        <h2 id="guest-question-title" class="fs-question-title">Sila pilih jantina anda</h2>
+        <p id="guest-question-sub" class="fs-question-sub">Sentuh pilihan di bawah untuk meneruskan</p>
+
+        <div id="guest-options-grid" class="fs-options-grid"></div>
+
+        <div class="fs-nav-row">
+          <button type="button" id="guest-back-btn" class="btn btn-secondary fs-back-btn hidden">
+            &larr; Soalan Sebelumnya
+          </button>
+        </div>
       </div>
 
-      <!-- VIP Form View -->
-      <div id="vip-form-view" class="vip-body">
-        <form id="vip-form" class="guest-form">
+      <!-- Full-Screen Thank You View -->
+      <div id="guest-done-view" class="fs-done-wrap hidden">
+        <div class="fs-done-icon" aria-hidden="true">&#10003;</div>
+        <div class="fs-done-kicker">KEHADIRAN BERJAYA DIREKOD</div>
+        <h2 class="fs-done-title">Terima Kasih &amp; Selamat Beribadah</h2>
+        <div id="guest-done-id" class="fs-done-id">Tetamu #0001</div>
+        <p id="guest-done-summary" class="fs-done-summary"></p>
+        <p class="fs-auto-note">Kembali ke skrin imbasan secara automatik...</p>
+        <button type="button" id="guest-done-btn" class="btn btn-primary fs-action-btn">Selesai</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================
+       2. FULL-SCREEN CONTRACTOR REGISTRATION (VIS-KERJA)
+  ========================================== -->
+  <section id="contractor-screen" class="fs-overlay fs-contractor hidden" role="dialog" aria-modal="true" aria-labelledby="contractor-screen-title">
+    <div class="fs-topbar">
+      <div class="fs-badge fs-badge-slate">🛠️ Daftar Kontraktor / Pekerja</div>
+      <button type="button" id="close-contractor-screen-btn" class="fs-close-btn">&times; Batal</button>
+    </div>
+
+    <div class="fs-stage">
+      <div id="contractor-form-view" class="fs-form-wrap">
+        <div class="fs-form-header">
+          <h2 id="contractor-screen-title" class="fs-question-title">Maklumat Kerja &amp; Penyelenggaraan</h2>
+          <p class="fs-question-sub">Sila lengkapkan butiran berikut sebelum memulakan urusan di surau.</p>
+        </div>
+
+        <form id="contractor-form" class="fs-big-form">
+          <div class="fs-field">
+            <label for="contractor-name">1. Nama Penuh *</label>
+            <input type="text" id="contractor-name" required placeholder="Contoh: Mohd Hafiz bin Ismail" />
+          </div>
+
+          <div class="fs-field">
+            <label for="contractor-company">2. Nama Syarikat / Agensi *</label>
+            <input type="text" id="contractor-company" required placeholder="Contoh: Syarikat Penyelenggaraan Maju" />
+          </div>
+
+          <div class="fs-field">
+            <label for="contractor-purpose">3. Tujuan / Kerja Dilaksanakan *</label>
+            <input type="text" id="contractor-purpose" required placeholder="Contoh: Servis penyaman udara / Pendawaian" />
+          </div>
+
+          <div class="fs-form-actions">
+            <button type="button" id="cancel-contractor-btn" class="btn btn-secondary fs-action-btn">Batal</button>
+            <button type="submit" id="submit-contractor-btn" class="btn btn-primary fs-action-btn">Sahkan &amp; Rekod Kehadiran</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Contractor Thank You View -->
+      <div id="contractor-done-view" class="fs-done-wrap hidden">
+        <div class="fs-done-icon" aria-hidden="true">&#10003;</div>
+        <div class="fs-done-kicker">REKOD KONTRAKTOR DISIMPAN</div>
+        <h2 class="fs-done-title">Terima Kasih</h2>
+        <div id="contractor-done-name" class="fs-done-id"></div>
+        <p id="contractor-done-meta" class="fs-done-summary"></p>
+        <p class="fs-auto-note">Kembali ke skrin imbasan secara automatik...</p>
+        <button type="button" id="contractor-done-btn" class="btn btn-primary fs-action-btn">Selesai</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==========================================
+       3. FULL-SCREEN CEREMONIAL VIP SCREEN (VIS-VIP)
+  ========================================== -->
+  <section id="vip-screen" class="fs-overlay fs-vip hidden" role="dialog" aria-modal="true" aria-labelledby="vip-screen-title">
+    <div class="fs-topbar fs-topbar-vip">
+      <div class="fs-badge fs-badge-vip">✨ Buku Pelawat Kehormat</div>
+      <button type="button" id="close-vip-screen-btn" class="fs-close-btn fs-close-btn-light">&times; Kembali</button>
+    </div>
+
+    <div class="fs-stage fs-stage-vip">
+      <!-- Ceremonial VIP Form View -->
+      <div id="vip-form-view" class="fs-vip-wrap">
+        <div class="fs-vip-hero">
+          <div class="vip-emblem" aria-hidden="true">🕌</div>
+          <div class="vip-kicker">BUKU PELAWAT KEHORMAT</div>
+          <h2 id="vip-screen-title" class="fs-vip-heading">Selamat Datang ke Surau SEKEMAS</h2>
+          <p class="vip-school">Sekolah Kebangsaan Muhammad Saman</p>
+        </div>
+
+        <form id="vip-form" class="fs-vip-card fs-big-form">
           <div class="vip-name-row">
-            <div class="form-group">
+            <div class="fs-field">
               <label for="vip-title">Gelaran</label>
               <select id="vip-title">
                 <option value="">Tiada</option>
@@ -183,55 +209,57 @@
               </select>
             </div>
 
-            <div class="form-group">
+            <div class="fs-field">
               <label for="vip-name">Nama Penuh Tetamu Kehormat *</label>
               <input type="text" id="vip-name" required placeholder="Contoh: Haji Ahmad bin Abdullah" />
             </div>
           </div>
 
           <div class="vip-grid-2">
-            <div class="form-group">
+            <div class="fs-field">
               <label for="vip-role">Jawatan *</label>
               <input type="text" id="vip-role" required placeholder="Contoh: Pegawai Pendidikan Daerah" />
             </div>
 
-            <div class="form-group">
+            <div class="fs-field">
               <label for="vip-agency">Agensi / Organisasi *</label>
               <input type="text" id="vip-agency" required placeholder="Contoh: PPD Manjung / JPN Perak" />
             </div>
           </div>
 
-          <div class="form-group">
+          <div class="fs-field">
             <label for="vip-purpose">Tujuan Kunjungan *</label>
             <div id="vip-purpose-chips" class="vip-chips"></div>
             <input type="text" id="vip-purpose" required placeholder="Pilih di atas atau taip tujuan lawatan..." />
           </div>
 
-          <div class="form-group">
+          <div class="fs-field">
             <label for="vip-note">Ucapan / Catatan Ringkas (Pilihan)</label>
             <input type="text" id="vip-note" placeholder="Contoh: Tahniah atas pengurusan surau yang kondusif." />
           </div>
 
-          <div class="modal-actions">
-            <button type="button" id="cancel-vip-btn" class="btn btn-secondary">Batal</button>
-            <button type="submit" id="submit-vip-btn" class="btn btn-vip">Sahkan Kunjungan Hormat</button>
+          <div class="fs-form-actions">
+            <button type="button" id="cancel-vip-btn" class="btn btn-secondary fs-action-btn">Batal</button>
+            <button type="submit" id="submit-vip-btn" class="btn btn-vip fs-action-btn">Sahkan Kunjungan Hormat</button>
           </div>
         </form>
       </div>
 
-      <!-- VIP Ceremonial Confirmation View -->
-      <div id="vip-welcome-view" class="vip-welcome hidden">
-        <div class="vip-welcome-ar">أهلاً وسهلاً</div>
-        <h3>Ahlan Wasahlan &amp; Terima Kasih</h3>
-        <p id="vip-welcome-name" class="vip-welcome-name"></p>
-        <p id="vip-welcome-role" class="vip-welcome-role"></p>
-        <p class="vip-welcome-msg">
-          Kehadiran Tuan / Puan amat dihargai oleh warga Sekolah Kebangsaan Muhammad Saman (SEKEMAS).
+      <!-- Full-Screen Ceremonial Welcome Confirmation -->
+      <div id="vip-welcome-view" class="fs-vip-welcome hidden">
+        <div class="vip-emblem vip-emblem-lg" aria-hidden="true">🕌</div>
+        <div class="fs-vip-welcome-ar">أهلاً وسهلاً</div>
+        <div class="vip-kicker">KUNJUNGAN KEHORMAT DIREKODKAN</div>
+        <h2 class="fs-vip-welcome-title">Ahlan Wasahlan &amp; Terima Kasih</h2>
+        <div id="vip-welcome-name" class="fs-vip-welcome-name"></div>
+        <div id="vip-welcome-role" class="fs-vip-welcome-role"></div>
+        <p class="fs-vip-welcome-msg">
+          Kehadiran Tuan / Puan amat dihargai oleh seluruh warga Sekolah Kebangsaan Muhammad Saman (SEKEMAS).
         </p>
-        <button type="button" id="vip-done-btn" class="btn btn-vip">Selesai</button>
+        <button type="button" id="vip-done-btn" class="btn btn-vip fs-action-btn">Selesai</button>
       </div>
     </div>
-  </div>
+  </section>
 
   <script src="js/config.js"></script>
   <script src="js/scanner.js"></script>

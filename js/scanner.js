@@ -3,13 +3,14 @@
   const db = window.db;
   const MY_TZ = "Asia/Kuala_Lumpur";
   const COOLDOWN_STORAGE_KEY = "esurau_scan_cooldowns_v1";
+  const INACTIVITY_TIMEOUT_MS = 90 * 1000;
 
   // Visitor Trigger Barcodes
   const VIS_GUEST_CODE = String(cfg.visitorBarcodes?.guest || "VIS-TETAMU").trim().toUpperCase();
   const VIS_CONTRACTOR_CODE = String(cfg.visitorBarcodes?.contractor || "VIS-KERJA").trim().toUpperCase();
   const VIS_VIP_CODE = String(cfg.visitorBarcodes?.vip || "VIS-VIP").trim().toUpperCase();
 
-  // Main DOM Elements
+  // Main Kiosk DOM Elements
   const barcodeInput = document.getElementById("barcode-input");
   const purposePillsEl = document.getElementById("purpose-pills");
   const feedbackBox = document.getElementById("feedback-box");
@@ -18,36 +19,40 @@
   const recentList = document.getElementById("recent-list");
   const sessionCountEl = document.getElementById("session-count");
 
-  // 1. Normal Guest MCQ Modal Elements
-  const guestMcqModal = document.getElementById("guest-mcq-modal");
-  const closeGuestMcqBtn = document.getElementById("close-guest-mcq-btn");
-  const cancelGuestMcqBtn = document.getElementById("cancel-guest-mcq-btn");
-  const guestMcqForm = document.getElementById("guest-mcq-form");
-  const guestGenderOptionsEl = document.getElementById("guest-gender-options");
-  const guestRelationOptionsEl = document.getElementById("guest-relation-options");
-  const guestReasonOptionsEl = document.getElementById("guest-reason-options");
-  const guestMcqError = document.getElementById("guest-mcq-error");
-  const submitGuestMcqBtn = document.getElementById("submit-guest-mcq-btn");
+  // 1. Full-Screen Normal Guest Wizard Elements
+  const guestScreen = document.getElementById("guest-screen");
+  const closeGuestScreenBtn = document.getElementById("close-guest-screen-btn");
+  const guestStepLabel = document.getElementById("guest-step-label");
+  const guestProgressBar = document.getElementById("guest-progress-bar");
+  const guestQuestionView = document.getElementById("guest-question-view");
+  const guestQuestionTitle = document.getElementById("guest-question-title");
+  const guestQuestionSub = document.getElementById("guest-question-sub");
+  const guestOptionsGrid = document.getElementById("guest-options-grid");
+  const guestBackBtn = document.getElementById("guest-back-btn");
+  const guestDoneView = document.getElementById("guest-done-view");
+  const guestDoneId = document.getElementById("guest-done-id");
+  const guestDoneSummary = document.getElementById("guest-done-summary");
+  const guestDoneBtn = document.getElementById("guest-done-btn");
 
-  // 2. Contractor Modal Elements
-  const contractorModal = document.getElementById("contractor-modal");
-  const closeContractorBtn = document.getElementById("close-contractor-btn");
-  const cancelContractorBtn = document.getElementById("cancel-contractor-btn");
+  // 2. Full-Screen Contractor Elements
+  const contractorScreen = document.getElementById("contractor-screen");
+  const closeContractorScreenBtn = document.getElementById("close-contractor-screen-btn");
+  const contractorFormView = document.getElementById("contractor-form-view");
   const contractorForm = document.getElementById("contractor-form");
   const contractorNameInput = document.getElementById("contractor-name");
   const contractorCompanyInput = document.getElementById("contractor-company");
   const contractorPurposeInput = document.getElementById("contractor-purpose");
+  const cancelContractorBtn = document.getElementById("cancel-contractor-btn");
   const submitContractorBtn = document.getElementById("submit-contractor-btn");
+  const contractorDoneView = document.getElementById("contractor-done-view");
+  const contractorDoneName = document.getElementById("contractor-done-name");
+  const contractorDoneMeta = document.getElementById("contractor-done-meta");
+  const contractorDoneBtn = document.getElementById("contractor-done-btn");
 
-  // 3. VIP Modal Elements
-  const vipModal = document.getElementById("vip-modal");
-  const closeVipBtn = document.getElementById("close-vip-btn");
-  const cancelVipBtn = document.getElementById("cancel-vip-btn");
+  // 3. Full-Screen Ceremonial VIP Elements
+  const vipScreen = document.getElementById("vip-screen");
+  const closeVipScreenBtn = document.getElementById("close-vip-screen-btn");
   const vipFormView = document.getElementById("vip-form-view");
-  const vipWelcomeView = document.getElementById("vip-welcome-view");
-  const vipWelcomeName = document.getElementById("vip-welcome-name");
-  const vipWelcomeRole = document.getElementById("vip-welcome-role");
-  const vipDoneBtn = document.getElementById("vip-done-btn");
   const vipForm = document.getElementById("vip-form");
   const vipTitleSelect = document.getElementById("vip-title");
   const vipNameInput = document.getElementById("vip-name");
@@ -56,17 +61,25 @@
   const vipPurposeChipsEl = document.getElementById("vip-purpose-chips");
   const vipPurposeInput = document.getElementById("vip-purpose");
   const vipNoteInput = document.getElementById("vip-note");
+  const cancelVipBtn = document.getElementById("cancel-vip-btn");
   const submitVipBtn = document.getElementById("submit-vip-btn");
+  const vipWelcomeView = document.getElementById("vip-welcome-view");
+  const vipWelcomeName = document.getElementById("vip-welcome-name");
+  const vipWelcomeRole = document.getElementById("vip-welcome-role");
+  const vipDoneBtn = document.getElementById("vip-done-btn");
 
   // App State
   let activePurpose = cfg.purposes[0] || "Penggunaan Surau";
   let isProcessing = false;
+  let isSubmittingGuest = false;
   let sessionCount = 0;
   let feedbackTimer = null;
-  let vipWelcomeTimer = null;
+  let autoCloseTimer = null;
+  let inactivityTimer = null;
   let audioCtx = null;
 
-  // Normal Guest MCQ State
+  // Normal Guest Wizard State
+  let guestStepIndex = 0;
   let selectedGender = "";
   let selectedRelation = "";
   let selectedReason = "";
@@ -203,7 +216,7 @@
   }
 
   // ==========================================
-  // RENDER PURPOSE PILLS & VIP CHIPS
+  // PURPOSE PILLS & VIP CHIPS
   // ==========================================
   function renderPurposes() {
     purposePillsEl.innerHTML = "";
@@ -222,42 +235,6 @@
   }
   renderPurposes();
 
-  function renderMcqGroup(container, options, currentVal, onSelect) {
-    container.innerHTML = "";
-    options.forEach((opt) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "mcq-option" + (opt === currentVal ? " active" : "");
-      btn.textContent = opt;
-      btn.addEventListener("click", () => {
-        guestMcqError.classList.add("hidden");
-        onSelect(opt);
-      });
-      container.appendChild(btn);
-    });
-  }
-
-  function renderAllGuestMcqOptions() {
-    const opts = cfg.guestOptions || {
-      genders: ["Muslimin", "Muslimat"],
-      relations: ["Ibu Bapa Murid", "Saudara / Waris Murid", "Lain-lain"],
-      reasons: ["Solat", "Menunggu", "Berehat", "Program / Aktiviti Surau", "Lain-lain"]
-    };
-
-    renderMcqGroup(guestGenderOptionsEl, opts.genders, selectedGender, (val) => {
-      selectedGender = val;
-      renderAllGuestMcqOptions();
-    });
-    renderMcqGroup(guestRelationOptionsEl, opts.relations, selectedRelation, (val) => {
-      selectedRelation = val;
-      renderAllGuestMcqOptions();
-    });
-    renderMcqGroup(guestReasonOptionsEl, opts.reasons, selectedReason, (val) => {
-      selectedReason = val;
-      renderAllGuestMcqOptions();
-    });
-  }
-
   function renderVipPurposeChips() {
     vipPurposeChipsEl.innerHTML = "";
     const list = cfg.vipPurposes || [
@@ -275,12 +252,167 @@
       btn.addEventListener("click", () => {
         vipPurposeInput.value = label;
         renderVipPurposeChips();
+        resetInactivityTimer();
       });
       vipPurposeChipsEl.appendChild(btn);
     });
   }
-
   vipPurposeInput.addEventListener("input", renderVipPurposeChips);
+
+  // ==========================================
+  // FULL-SCREEN NORMAL GUEST WIZARD (1 BIG QUESTION AT A TIME)
+  // ==========================================
+  function getGuestOptionIcon(label) {
+    const t = String(label || "").toLowerCase();
+    if (t.includes("muslimin")) return "👳‍♂️";
+    if (t.includes("muslimat")) return "🧕";
+    if (t.includes("ibu bapa")) return "👨‍👩‍👧";
+    if (t.includes("saudara") || t.includes("waris")) return "🤝";
+    if (t.includes("solat")) return "🕌";
+    if (t.includes("menunggu")) return "⏳";
+    if (t.includes("berehat")) return "🪑";
+    if (t.includes("program") || t.includes("aktiviti")) return "📖";
+    return "✨";
+  }
+
+  function getGuestSteps() {
+    const opts = cfg.guestOptions || {
+      genders: ["Muslimin", "Muslimat"],
+      relations: ["Ibu Bapa Murid", "Saudara / Waris Murid", "Lain-lain"],
+      reasons: ["Solat", "Menunggu", "Berehat", "Program / Aktiviti Surau", "Lain-lain"]
+    };
+
+    return [
+      {
+        title: "Sila pilih jantina anda",
+        sub: "Sentuh satu pilihan di bawah untuk meneruskan.",
+        options: opts.genders,
+        colsClass: "fs-cols-2",
+        getValue: () => selectedGender,
+        setValue: (v) => { selectedGender = v; }
+      },
+      {
+        title: "Kategori / Hubungan dengan Sekolah?",
+        sub: "Siapakah anda sebagai pengunjung surau hari ini?",
+        options: opts.relations,
+        colsClass: "fs-cols-3",
+        getValue: () => selectedRelation,
+        setValue: (v) => { selectedRelation = v; }
+      },
+      {
+        title: "Apakah tujuan anda masuk ke surau?",
+        sub: "Sentuh pilihan di bawah untuk merekod kehadiran anda.",
+        options: opts.reasons,
+        colsClass: "fs-cols-auto",
+        getValue: () => selectedReason,
+        setValue: (v) => { selectedReason = v; }
+      }
+    ];
+  }
+
+  function renderGuestStep() {
+    const steps = getGuestSteps();
+    const step = steps[guestStepIndex];
+    const totalSteps = steps.length;
+    const pct = Math.round(((guestStepIndex + 1) / totalSteps) * 100);
+
+    guestStepLabel.textContent = `Langkah ${guestStepIndex + 1} daripada ${totalSteps}`;
+    guestProgressBar.style.width = `${pct}%`;
+    guestQuestionTitle.textContent = step.title;
+    guestQuestionSub.textContent = step.sub;
+    guestBackBtn.classList.toggle("hidden", guestStepIndex === 0);
+
+    guestOptionsGrid.className = `fs-options-grid ${step.colsClass}`;
+    guestOptionsGrid.innerHTML = "";
+
+    const currentVal = step.getValue();
+    step.options.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "fs-option-card" + (opt === currentVal ? " active" : "");
+      btn.innerHTML = `
+        <span class="fs-option-icon" aria-hidden="true">${getGuestOptionIcon(opt)}</span>
+        <span class="fs-option-text">${escapeHtml(opt)}</span>
+      `;
+      btn.addEventListener("click", () => handleGuestOptionTap(opt, btn));
+      guestOptionsGrid.appendChild(btn);
+    });
+  }
+
+  async function handleGuestOptionTap(value, btnEl) {
+    if (isSubmittingGuest) return;
+    resetInactivityTimer();
+
+    const steps = getGuestSteps();
+    steps[guestStepIndex].setValue(value);
+
+    // Advance if not on final step
+    if (guestStepIndex < steps.length - 1) {
+      guestStepIndex += 1;
+      renderGuestStep();
+      return;
+    }
+
+    // Final step: save immediately
+    isSubmittingGuest = true;
+    const allBtns = guestOptionsGrid.querySelectorAll("button");
+    allBtns.forEach((b) => { b.disabled = true; });
+    btnEl.classList.add("active");
+    const textEl = btnEl.querySelector(".fs-option-text");
+    if (textEl) textEl.textContent = "Menyimpan...";
+
+    try {
+      const classOrInfo = `${selectedGender} • ${selectedRelation}`;
+      const { data, error } = await db.rpc("record_surau_guest", {
+        p_class_or_info: classOrInfo,
+        p_purpose: selectedReason
+      });
+
+      if (error) throw new Error(error.message);
+
+      const logRecord = {
+        user_type: "tetamu",
+        barcode: data?.barcode || null,
+        full_name: data?.full_name || "Tetamu",
+        class_or_info: classOrInfo,
+        purpose: selectedReason
+      };
+
+      playBeep("success");
+      setFeedback(
+        "success",
+        `Tetamu Direkod: ${logRecord.full_name}`,
+        `TETAMU (${logRecord.class_or_info}) • ${logRecord.purpose}`,
+        true
+      );
+      addToRecentFeed(logRecord);
+
+      // Show Full-Screen Thank You screen
+      guestStepLabel.textContent = "Selesai";
+      guestProgressBar.style.width = "100%";
+      guestDoneId.textContent = logRecord.full_name;
+      guestDoneSummary.textContent = `${logRecord.class_or_info} • ${logRecord.purpose}`;
+      guestQuestionView.classList.add("hidden");
+      guestDoneView.classList.remove("hidden");
+
+      clearTimeout(autoCloseTimer);
+      autoCloseTimer = setTimeout(closeGuestScreen, 3500);
+    } catch (err) {
+      console.error(err);
+      playBeep("error");
+      alert("Gagal merekod tetamu: " + err.message);
+      renderGuestStep();
+    } finally {
+      isSubmittingGuest = false;
+    }
+  }
+
+  guestBackBtn.addEventListener("click", () => {
+    if (isSubmittingGuest || guestStepIndex <= 0) return;
+    resetInactivityTimer();
+    guestStepIndex -= 1;
+    renderGuestStep();
+  });
 
   // ==========================================
   // UI HELPERS
@@ -359,105 +491,147 @@
       .replace(/"/g, "&quot;");
   }
 
-  function isModalOpen() {
+  function isOverlayOpen() {
     return (
-      !guestMcqModal.classList.contains("hidden") ||
-      !contractorModal.classList.contains("hidden") ||
-      !vipModal.classList.contains("hidden")
+      !guestScreen.classList.contains("hidden") ||
+      !contractorScreen.classList.contains("hidden") ||
+      !vipScreen.classList.contains("hidden")
     );
   }
 
   function focusScanner() {
-    if (!isModalOpen()) {
+    if (!isOverlayOpen()) {
       barcodeInput.focus();
     }
   }
 
+  function clearOverlayTimers() {
+    clearTimeout(autoCloseTimer);
+    clearTimeout(inactivityTimer);
+  }
+
+  function resetInactivityTimer() {
+    clearTimeout(inactivityTimer);
+    if (isOverlayOpen()) {
+      inactivityTimer = setTimeout(closeAllOverlays, INACTIVITY_TIMEOUT_MS);
+    }
+  }
+
   document.addEventListener("click", (e) => {
-    if (!isModalOpen() && !e.target.closest("a, button, input, select")) {
+    if (isOverlayOpen()) {
+      resetInactivityTimer();
+      return;
+    }
+    if (!e.target.closest("a, button, input, select")) {
       focusScanner();
     }
   });
 
+  document.addEventListener("input", () => {
+    if (isOverlayOpen()) resetInactivityTimer();
+  });
+
   // ==========================================
-  // MODAL OPEN / CLOSE CONTROLLERS
+  // FULL-SCREEN OPEN / CLOSE CONTROLLERS
   // ==========================================
-  function openGuestMcqModal() {
+  function openGuestScreen() {
+    clearOverlayTimers();
     barcodeInput.blur();
+    guestStepIndex = 0;
     selectedGender = "";
     selectedRelation = "";
     selectedReason = "";
-    guestMcqError.classList.add("hidden");
-    renderAllGuestMcqOptions();
-    guestMcqModal.classList.remove("hidden");
+    isSubmittingGuest = false;
+
+    guestDoneView.classList.add("hidden");
+    guestQuestionView.classList.remove("hidden");
+    renderGuestStep();
+
+    document.body.classList.add("overlay-open");
+    guestScreen.classList.remove("hidden");
+    guestScreen.scrollTop = 0;
+    resetInactivityTimer();
   }
 
-  function closeGuestMcqModal() {
-    guestMcqModal.classList.add("hidden");
-    guestMcqError.classList.add("hidden");
+  function closeGuestScreen() {
+    clearOverlayTimers();
+    guestScreen.classList.add("hidden");
+    guestDoneView.classList.add("hidden");
+    guestQuestionView.classList.remove("hidden");
+    document.body.classList.remove("overlay-open");
     focusScanner();
   }
 
-  function openContractorModal() {
+  function openContractorScreen() {
+    clearOverlayTimers();
+    barcodeInput.blur();
     contractorForm.reset();
-    contractorModal.classList.remove("hidden");
+    contractorDoneView.classList.add("hidden");
+    contractorFormView.classList.remove("hidden");
+
+    document.body.classList.add("overlay-open");
+    contractorScreen.classList.remove("hidden");
+    contractorScreen.scrollTop = 0;
     contractorNameInput.focus();
+    resetInactivityTimer();
   }
 
-  function closeContractorModal() {
-    contractorModal.classList.add("hidden");
+  function closeContractorScreen() {
+    clearOverlayTimers();
+    contractorScreen.classList.add("hidden");
     contractorForm.reset();
+    contractorDoneView.classList.add("hidden");
+    contractorFormView.classList.remove("hidden");
+    document.body.classList.remove("overlay-open");
     focusScanner();
   }
 
-  function openVipModal() {
-    clearTimeout(vipWelcomeTimer);
+  function openVipScreen() {
+    clearOverlayTimers();
+    barcodeInput.blur();
     vipForm.reset();
     vipPurposeInput.value = (cfg.vipPurposes && cfg.vipPurposes[0]) || "Lawatan Rasmi";
     renderVipPurposeChips();
     vipWelcomeView.classList.add("hidden");
     vipFormView.classList.remove("hidden");
-    vipModal.classList.remove("hidden");
+
+    document.body.classList.add("overlay-open");
+    vipScreen.classList.remove("hidden");
+    vipScreen.scrollTop = 0;
     vipNameInput.focus();
+    resetInactivityTimer();
   }
 
-  function closeVipModal() {
-    clearTimeout(vipWelcomeTimer);
-    vipModal.classList.add("hidden");
+  function closeVipScreen() {
+    clearOverlayTimers();
+    vipScreen.classList.add("hidden");
     vipForm.reset();
     vipWelcomeView.classList.add("hidden");
     vipFormView.classList.remove("hidden");
+    document.body.classList.remove("overlay-open");
     focusScanner();
   }
 
-  function closeAllModals() {
-    if (!guestMcqModal.classList.contains("hidden")) closeGuestMcqModal();
-    if (!contractorModal.classList.contains("hidden")) closeContractorModal();
-    if (!vipModal.classList.contains("hidden")) closeVipModal();
+  function closeAllOverlays() {
+    if (!guestScreen.classList.contains("hidden")) closeGuestScreen();
+    if (!contractorScreen.classList.contains("hidden")) closeContractorScreen();
+    if (!vipScreen.classList.contains("hidden")) closeVipScreen();
   }
 
-  closeGuestMcqBtn.addEventListener("click", closeGuestMcqModal);
-  cancelGuestMcqBtn.addEventListener("click", closeGuestMcqModal);
-  guestMcqModal.addEventListener("click", (e) => {
-    if (e.target === guestMcqModal) closeGuestMcqModal();
-  });
+  closeGuestScreenBtn.addEventListener("click", closeGuestScreen);
+  guestDoneBtn.addEventListener("click", closeGuestScreen);
 
-  closeContractorBtn.addEventListener("click", closeContractorModal);
-  cancelContractorBtn.addEventListener("click", closeContractorModal);
-  contractorModal.addEventListener("click", (e) => {
-    if (e.target === contractorModal) closeContractorModal();
-  });
+  closeContractorScreenBtn.addEventListener("click", closeContractorScreen);
+  cancelContractorBtn.addEventListener("click", closeContractorScreen);
+  contractorDoneBtn.addEventListener("click", closeContractorScreen);
 
-  closeVipBtn.addEventListener("click", closeVipModal);
-  cancelVipBtn.addEventListener("click", closeVipModal);
-  vipDoneBtn.addEventListener("click", closeVipModal);
-  vipModal.addEventListener("click", (e) => {
-    if (e.target === vipModal) closeVipModal();
-  });
+  closeVipScreenBtn.addEventListener("click", closeVipScreen);
+  cancelVipBtn.addEventListener("click", closeVipScreen);
+  vipDoneBtn.addEventListener("click", closeVipScreen);
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isModalOpen()) {
-      closeAllModals();
+    if (e.key === "Escape" && isOverlayOpen()) {
+      closeAllOverlays();
     }
   });
 
@@ -518,19 +692,19 @@
   // ==========================================
   async function handleScan(rawCode) {
     const barcode = rawCode.trim().toUpperCase();
-    if (!barcode || isProcessing || isModalOpen()) return;
+    if (!barcode || isProcessing || isOverlayOpen()) return;
 
     // 1. Intercept special visitor barcodes (no 5-minute cooldown)
     if (barcode === VIS_GUEST_CODE) {
-      openGuestMcqModal();
+      openGuestScreen();
       return;
     }
     if (barcode === VIS_CONTRACTOR_CODE) {
-      openContractorModal();
+      openContractorScreen();
       return;
     }
     if (barcode === VIS_VIP_CODE) {
-      openVipModal();
+      openVipScreen();
       return;
     }
 
@@ -631,57 +805,8 @@
   });
 
   // ==========================================
-  // MODAL FORM SUBMISSIONS
+  // FORM SUBMISSIONS (CONTRACTOR & VIP)
   // ==========================================
-
-  // 1. Normal Guest MCQ Submit (auto-numbered via Supabase RPC)
-  guestMcqForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!selectedGender || !selectedRelation || !selectedReason) {
-      guestMcqError.classList.remove("hidden");
-      return;
-    }
-
-    submitGuestMcqBtn.disabled = true;
-    submitGuestMcqBtn.textContent = "Menyimpan...";
-
-    try {
-      const classOrInfo = `${selectedGender} • ${selectedRelation}`;
-      const { data, error } = await db.rpc("record_surau_guest", {
-        p_class_or_info: classOrInfo,
-        p_purpose: selectedReason
-      });
-
-      if (error) throw new Error(error.message);
-
-      const logRecord = {
-        user_type: "tetamu",
-        barcode: data?.barcode || null,
-        full_name: data?.full_name || "Tetamu",
-        class_or_info: classOrInfo,
-        purpose: selectedReason
-      };
-
-      playBeep("success");
-      closeGuestMcqModal();
-      setFeedback(
-        "success",
-        `Tetamu Direkod: ${logRecord.full_name}`,
-        `TETAMU (${logRecord.class_or_info}) • ${logRecord.purpose}`,
-        true
-      );
-      addToRecentFeed(logRecord);
-    } catch (err) {
-      console.error(err);
-      playBeep("error");
-      alert("Gagal merekod tetamu: " + err.message);
-    } finally {
-      submitGuestMcqBtn.disabled = false;
-      submitGuestMcqBtn.textContent = "Sahkan & Rekod";
-    }
-  });
-
-  // 2. Contractor Submit
   contractorForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const fullName = contractorNameInput.value.trim();
@@ -703,7 +828,7 @@
 
       await insertSurauLog(logRecord);
       playBeep("success");
-      closeContractorModal();
+
       setFeedback(
         "success",
         `Kontraktor Direkod: ${logRecord.full_name}`,
@@ -711,17 +836,25 @@
         true
       );
       addToRecentFeed(logRecord);
+
+      contractorDoneName.textContent = fullName;
+      contractorDoneMeta.textContent = `${company} • ${purpose}`;
+      contractorFormView.classList.add("hidden");
+      contractorDoneView.classList.remove("hidden");
+      contractorScreen.scrollTop = 0;
+
+      clearTimeout(autoCloseTimer);
+      autoCloseTimer = setTimeout(closeContractorScreen, 3500);
     } catch (err) {
       console.error(err);
       playBeep("error");
       alert("Gagal merekod kontraktor: " + err.message);
     } finally {
       submitContractorBtn.disabled = false;
-      submitContractorBtn.textContent = "Rekod Kehadiran";
+      submitContractorBtn.textContent = "Sahkan & Rekod Kehadiran";
     }
   });
 
-  // 3. Ceremonial VIP Submit
   vipForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const title = vipTitleSelect.value.trim();
@@ -751,12 +884,6 @@
       await insertSurauLog(logRecord);
       playBeep("vip");
 
-      // Show ceremonial welcome screen
-      vipWelcomeName.textContent = fullName;
-      vipWelcomeRole.textContent = `${role}, ${agency}`;
-      vipFormView.classList.add("hidden");
-      vipWelcomeView.classList.remove("hidden");
-
       setFeedback(
         "vip",
         `Selamat Datang, ${fullName}`,
@@ -765,10 +892,14 @@
       );
       addToRecentFeed(logRecord);
 
-      clearTimeout(vipWelcomeTimer);
-      vipWelcomeTimer = setTimeout(() => {
-        closeVipModal();
-      }, 4500);
+      vipWelcomeName.textContent = fullName;
+      vipWelcomeRole.textContent = `${role}, ${agency}`;
+      vipFormView.classList.add("hidden");
+      vipWelcomeView.classList.remove("hidden");
+      vipScreen.scrollTop = 0;
+
+      clearTimeout(autoCloseTimer);
+      autoCloseTimer = setTimeout(closeVipScreen, 5500);
     } catch (err) {
       console.error(err);
       playBeep("error");
