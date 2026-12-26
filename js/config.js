@@ -32,13 +32,19 @@ window.ESURAU_CONFIG = {
   // Prevent accidental double-scans for murid & guru (in minutes)
   cooldownMinutes: 5,
 
-  // Quick-select activities shown on the kiosk screen
+  // Quick-select activities (used by student kiosk & teacher wizard)
   purposes: [
     "Solat / Penggunaan Surau",
     "PdP / Kelas Agama",
     "Bacaan Al-Quran",
     "Program Surau"
   ],
+
+  // Teacher class representation options (TEA-*)
+  teacherOptions: {
+    standards: [1, 2, 3, 4, 5, 6],
+    streams: ["Ibnu Sina", "Ibnu Majah"]
+  },
 
   // Fixed laminated barcodes placed beside the scanner
   visitorBarcodes: {

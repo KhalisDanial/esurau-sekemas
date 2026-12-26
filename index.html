@@ -31,7 +31,7 @@
     <!-- Left / Main Scanner Panel -->
     <section class="card scanner-card">
       <div class="purpose-section">
-        <span class="section-label">Tujuan Penggunaan Semasa (Murid &amp; Guru):</span>
+        <span class="section-label">Tujuan Penggunaan Semasa (Murid):</span>
         <div id="purpose-pills" class="purpose-pills"></div>
       </div>
 
@@ -76,6 +76,49 @@
       </ul>
     </aside>
   </main>
+
+  <!-- ==========================================
+       0. FULL-SCREEN TEACHER WIZARD (TEA-*)
+  ========================================== -->
+  <section id="teacher-screen" class="fs-overlay fs-teacher hidden" role="dialog" aria-modal="true" aria-labelledby="teacher-question-title">
+    <div class="fs-topbar">
+      <div class="fs-badge fs-badge-teacher">👩‍🏫 Kehadiran Guru / Staf</div>
+      <div id="teacher-step-label" class="fs-step-label">Langkah 1</div>
+      <button type="button" id="close-teacher-screen-btn" class="fs-close-btn">&times; Batal</button>
+    </div>
+
+    <div class="fs-progress-track fs-progress-track-teacher">
+      <div id="teacher-progress-bar" class="fs-progress-fill fs-progress-fill-teacher" style="width: 30%;"></div>
+    </div>
+
+    <div class="fs-stage">
+      <!-- Interactive Big Question View -->
+      <div id="teacher-question-view" class="fs-question-wrap">
+        <div id="teacher-greeting" class="fs-greeting-pill"></div>
+        <h2 id="teacher-question-title" class="fs-question-title">Adakah anda masuk sendiri atau membawa kelas?</h2>
+        <p id="teacher-question-sub" class="fs-question-sub">Sentuh pilihan di bawah untuk meneruskan.</p>
+
+        <div id="teacher-options-grid" class="fs-options-grid"></div>
+
+        <div class="fs-nav-row">
+          <button type="button" id="teacher-back-btn" class="btn btn-secondary fs-back-btn hidden">
+            &larr; Soalan Sebelumnya
+          </button>
+        </div>
+      </div>
+
+      <!-- Full-Screen Thank You View -->
+      <div id="teacher-done-view" class="fs-done-wrap hidden">
+        <div class="fs-done-icon fs-done-icon-teacher" aria-hidden="true">&#10003;</div>
+        <div class="fs-done-kicker fs-done-kicker-teacher">KEHADIRAN GURU BERJAYA DIREKOD</div>
+        <h2 class="fs-done-title">Terima Kasih, Cikgu</h2>
+        <div id="teacher-done-name" class="fs-done-id fs-done-id-teacher"></div>
+        <p id="teacher-done-summary" class="fs-done-summary"></p>
+        <p class="fs-auto-note">Kembali ke skrin imbasan secara automatik...</p>
+        <button type="button" id="teacher-done-btn" class="btn btn-teacher fs-action-btn">Selesai</button>
+      </div>
+    </div>
+  </section>
 
   <!-- ==========================================
        1. FULL-SCREEN NORMAL GUEST WIZARD (VIS-TETAMU)

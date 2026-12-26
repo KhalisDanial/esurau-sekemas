@@ -292,6 +292,11 @@ body.overlay-open {
   color: #ffffff;
 }
 
+.btn-teacher {
+  background: #6d28d9;
+  color: #ffffff;
+}
+
 .btn-secondary {
   background: #e5e7eb;
   color: var(--text);
@@ -410,7 +415,7 @@ body.overlay-open {
 }
 
 /* ==========================================
-   FULL-SCREEN VISITOR FLOWS
+   FULL-SCREEN FLOWS (TEACHER & VISITORS)
 ========================================== */
 @keyframes fsFadeIn {
   from { opacity: 0; transform: translateY(10px); }
@@ -425,6 +430,10 @@ body.overlay-open {
   flex-direction: column;
   overflow-y: auto;
   animation: fsFadeIn 0.2s ease-out;
+}
+
+.fs-teacher {
+  background: linear-gradient(160deg, #f5f3ff 0%, #ffffff 55%, #eef2ff 100%);
 }
 
 .fs-guest {
@@ -461,6 +470,11 @@ body.overlay-open {
   border-radius: 999px;
   font-weight: 700;
   font-size: 0.92rem;
+}
+
+.fs-badge-teacher {
+  color: #5b21b6;
+  border-color: #c4b5fd;
 }
 
 .fs-badge-slate {
@@ -517,10 +531,18 @@ body.overlay-open {
   flex-shrink: 0;
 }
 
+.fs-progress-track-teacher {
+  background: #ddd6fe;
+}
+
 .fs-progress-fill {
   height: 100%;
   background: var(--primary);
   transition: width 0.25s ease;
+}
+
+.fs-progress-fill-teacher {
+  background: #6d28d9;
 }
 
 .fs-stage {
@@ -536,12 +558,24 @@ body.overlay-open {
   padding-top: 24px;
 }
 
-/* Normal Guest Big Question Stage */
+/* Big Question Stage (Teacher & Guest) */
 .fs-question-wrap {
   width: 100%;
   max-width: 980px;
   text-align: center;
   animation: fsFadeIn 0.2s ease-out;
+}
+
+.fs-greeting-pill {
+  display: inline-block;
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1.5px solid #c4b5fd;
+  padding: 7px 18px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin-bottom: 16px;
 }
 
 .fs-question-title {
@@ -550,6 +584,10 @@ body.overlay-open {
   color: var(--primary);
   line-height: 1.2;
   margin-bottom: 10px;
+}
+
+.fs-teacher .fs-question-title {
+  color: #4c1d95;
 }
 
 .fs-contractor .fs-question-title {
@@ -578,6 +616,12 @@ body.overlay-open {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.fs-cols-standard {
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 820px;
+  margin: 0 auto;
+}
+
 .fs-cols-auto {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
@@ -587,7 +631,7 @@ body.overlay-open {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 12px;
   min-height: 165px;
   padding: 28px 20px;
   background: #ffffff;
@@ -599,11 +643,23 @@ body.overlay-open {
   transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
 }
 
+.fs-option-compact {
+  min-height: 138px;
+  padding: 20px 16px;
+  gap: 8px;
+}
+
 .fs-option-card:hover {
   border-color: var(--primary-light);
   background: var(--primary-soft);
   transform: translateY(-3px);
   box-shadow: 0 12px 26px rgba(6, 95, 70, 0.12);
+}
+
+.fs-teacher .fs-option-card:hover {
+  border-color: #8b5cf6;
+  background: #f5f3ff;
+  box-shadow: 0 12px 26px rgba(109, 40, 217, 0.14);
 }
 
 .fs-option-card:active {
@@ -616,15 +672,48 @@ body.overlay-open {
   color: #ffffff;
 }
 
+.fs-teacher .fs-option-card.active {
+  background: #6d28d9;
+  border-color: #6d28d9;
+  color: #ffffff;
+}
+
 .fs-option-icon {
   font-size: clamp(2.4rem, 4.5vw, 3.4rem);
   line-height: 1;
+}
+
+.fs-option-num {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #ede9fe;
+  color: #5b21b6;
+  display: grid;
+  place-items: center;
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+
+.fs-option-card.active .fs-option-num {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
 }
 
 .fs-option-text {
   font-size: clamp(1.15rem, 2.1vw, 1.5rem);
   font-weight: 700;
   line-height: 1.25;
+}
+
+.fs-option-sub {
+  font-size: 0.92rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.fs-option-card.active .fs-option-sub {
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .fs-nav-row {
@@ -660,12 +749,22 @@ body.overlay-open {
   font-weight: 800;
 }
 
+.fs-done-icon-teacher {
+  background: #ede9fe;
+  color: #6d28d9;
+  border-color: #8b5cf6;
+}
+
 .fs-done-kicker {
   font-size: 0.85rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: #059669;
   margin-bottom: 8px;
+}
+
+.fs-done-kicker-teacher {
+  color: #6d28d9;
 }
 
 .fs-done-title {
@@ -676,7 +775,7 @@ body.overlay-open {
 
 .fs-done-id {
   display: inline-block;
-  font-size: clamp(1.35rem, 2.8vw, 1.9rem);
+  font-size: clamp(1.25rem, 2.6vw, 1.8rem);
   font-weight: 800;
   color: var(--primary);
   background: #ecfdf5;
@@ -684,6 +783,12 @@ body.overlay-open {
   padding: 10px 26px;
   border-radius: 999px;
   margin-bottom: 14px;
+}
+
+.fs-done-id-teacher {
+  color: #5b21b6;
+  background: #f5f3ff;
+  border-color: #c4b5fd;
 }
 
 .fs-done-summary {
@@ -1239,6 +1344,11 @@ body.overlay-open {
     gap: 12px;
   }
 
+  .fs-cols-standard {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
   .fs-option-card {
     flex-direction: row;
     justify-content: flex-start;
@@ -1246,6 +1356,18 @@ body.overlay-open {
     padding: 18px 20px;
     text-align: left;
     border-radius: 14px;
+  }
+
+  .fs-option-compact {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    min-height: 104px;
+    padding: 14px 10px;
+  }
+
+  .fs-option-sub {
+    display: none;
   }
 
   .fs-vip-card {

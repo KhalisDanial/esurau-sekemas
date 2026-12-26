@@ -19,6 +19,22 @@
   const recentList = document.getElementById("recent-list");
   const sessionCountEl = document.getElementById("session-count");
 
+  // 0. Full-Screen Teacher Wizard Elements
+  const teacherScreen = document.getElementById("teacher-screen");
+  const closeTeacherScreenBtn = document.getElementById("close-teacher-screen-btn");
+  const teacherStepLabel = document.getElementById("teacher-step-label");
+  const teacherProgressBar = document.getElementById("teacher-progress-bar");
+  const teacherQuestionView = document.getElementById("teacher-question-view");
+  const teacherGreeting = document.getElementById("teacher-greeting");
+  const teacherQuestionTitle = document.getElementById("teacher-question-title");
+  const teacherQuestionSub = document.getElementById("teacher-question-sub");
+  const teacherOptionsGrid = document.getElementById("teacher-options-grid");
+  const teacherBackBtn = document.getElementById("teacher-back-btn");
+  const teacherDoneView = document.getElementById("teacher-done-view");
+  const teacherDoneName = document.getElementById("teacher-done-name");
+  const teacherDoneSummary = document.getElementById("teacher-done-summary");
+  const teacherDoneBtn = document.getElementById("teacher-done-btn");
+
   // 1. Full-Screen Normal Guest Wizard Elements
   const guestScreen = document.getElementById("guest-screen");
   const closeGuestScreenBtn = document.getElementById("close-guest-screen-btn");
@@ -71,12 +87,21 @@
   // App State
   let activePurpose = cfg.purposes[0] || "Penggunaan Surau";
   let isProcessing = false;
+  let isSubmittingTeacher = false;
   let isSubmittingGuest = false;
   let sessionCount = 0;
   let feedbackTimer = null;
   let autoCloseTimer = null;
   let inactivityTimer = null;
   let audioCtx = null;
+
+  // Teacher Wizard State
+  let activeTeacher = null;
+  let teacherStep = "mode"; // "mode" | "standard" | "stream" | "purpose"
+  let teacherMode = "";     // "alone" | "class"
+  let teacherStandard = "";
+  let teacherClassFull = "";
+  let teacherSubmitted = false;
 
   // Normal Guest Wizard State
   let guestStepIndex = 0;
@@ -260,7 +285,241 @@
   vipPurposeInput.addEventListener("input", renderVipPurposeChips);
 
   // ==========================================
-  // FULL-SCREEN NORMAL GUEST WIZARD (1 BIG QUESTION AT A TIME)
+  // FULL-SCREEN TEACHER WIZARD (TEA-*)
+  // ==========================================
+  function getPurposeIcon(label) {
+    const t = String(label || "").toLowerCase();
+    if (t.includes("solat")) return "🕌";
+    if (t.includes("pdp") || t.includes("kelas")) return "📚";
+    if (t.includes("quran")) return "📖";
+    if (t.includes("program")) return "🎯";
+    return "✨";
+  }
+
+  function renderTeacherStep() {
+    if (!activeTeacher) return;
+
+    const standards = cfg.teacherOptions?.standards || [1, 2, 3, 4, 5, 6];
+    const streams = cfg.teacherOptions?.streams || ["Ibnu Sina", "Ibnu Majah"];
+    const purposes = cfg.purposes || [
+      "Solat / Penggunaan Surau",
+      "PdP / Kelas Agama",
+      "Bacaan Al-Quran",
+      "Program Surau"
+    ];
+
+    teacherGreeting.textContent = `Selamat Datang, ${activeTeacher.full_name} (${activeTeacher.barcode})`;
+    teacherOptionsGrid.innerHTML = "";
+
+    if (teacherStep === "mode") {
+      teacherStepLabel.textContent = "Langkah 1";
+      teacherProgressBar.style.width = "30%";
+      teacherQuestionTitle.textContent = "Adakah anda masuk sendiri atau membawa kelas?";
+      teacherQuestionSub.textContent = "Sentuh satu pilihan di bawah untuk meneruskan.";
+      teacherBackBtn.classList.add("hidden");
+      teacherOptionsGrid.className = "fs-options-grid fs-cols-2";
+
+      const modeChoices = [
+        { value: "alone", icon: "👤", title: "Masuk Sendiri", desc: "Kehadiran guru / staf sahaja" },
+        { value: "class", icon: "👩‍🏫", title: "Membawa Kelas", desc: "Mewakili murid kelas (Tahun 1 - 6)" }
+      ];
+
+      modeChoices.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fs-option-card" + (teacherMode === item.value ? " active" : "");
+        btn.innerHTML = `
+          <span class="fs-option-icon" aria-hidden="true">${item.icon}</span>
+          <span class="fs-option-text">${escapeHtml(item.title)}</span>
+          <span class="fs-option-sub">${escapeHtml(item.desc)}</span>
+        `;
+        btn.addEventListener("click", () => {
+          resetInactivityTimer();
+          teacherMode = item.value;
+          if (item.value === "alone") {
+            teacherStandard = "";
+            teacherClassFull = "";
+            teacherStep = "purpose";
+          } else {
+            teacherStep = "standard";
+          }
+          renderTeacherStep();
+        });
+        teacherOptionsGrid.appendChild(btn);
+      });
+      return;
+    }
+
+    if (teacherStep === "standard") {
+      teacherStepLabel.textContent = "Langkah 2 daripada 4";
+      teacherProgressBar.style.width = "50%";
+      teacherQuestionTitle.textContent = "Pilih Tahun / Darjah";
+      teacherQuestionSub.textContent = "Pilih tahun bagi kelas yang dibawa ke surau.";
+      teacherBackBtn.classList.remove("hidden");
+      teacherOptionsGrid.className = "fs-options-grid fs-cols-standard";
+
+      standards.forEach((std) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fs-option-card fs-option-compact" + (String(teacherStandard) === String(std) ? " active" : "");
+        btn.innerHTML = `
+          <span class="fs-option-num">${escapeHtml(std)}</span>
+          <span class="fs-option-text">Tahun ${escapeHtml(std)}</span>
+        `;
+        btn.addEventListener("click", () => {
+          resetInactivityTimer();
+          teacherStandard = String(std);
+          teacherStep = "stream";
+          renderTeacherStep();
+        });
+        teacherOptionsGrid.appendChild(btn);
+      });
+      return;
+    }
+
+    if (teacherStep === "stream") {
+      teacherStepLabel.textContent = "Langkah 3 daripada 4";
+      teacherProgressBar.style.width = "75%";
+      teacherQuestionTitle.textContent = `Pilih Kelas (Tahun ${teacherStandard})`;
+      teacherQuestionSub.textContent = "Pilih aliran kelas yang dibawa ke surau.";
+      teacherBackBtn.classList.remove("hidden");
+      teacherOptionsGrid.className = "fs-options-grid fs-cols-2";
+
+      streams.forEach((stream) => {
+        const fullClass = `${teacherStandard} ${stream}`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fs-option-card" + (teacherClassFull === fullClass ? " active" : "");
+        btn.innerHTML = `
+          <span class="fs-option-icon" aria-hidden="true">🏫</span>
+          <span class="fs-option-text">${escapeHtml(fullClass)}</span>
+        `;
+        btn.addEventListener("click", () => {
+          resetInactivityTimer();
+          teacherClassFull = fullClass;
+          teacherStep = "purpose";
+          renderTeacherStep();
+        });
+        teacherOptionsGrid.appendChild(btn);
+      });
+      return;
+    }
+
+    if (teacherStep === "purpose") {
+      const isClassMode = teacherMode === "class";
+      teacherStepLabel.textContent = isClassMode ? "Langkah 4 daripada 4" : "Langkah 2 daripada 2";
+      teacherProgressBar.style.width = isClassMode ? "92%" : "80%";
+      teacherQuestionTitle.textContent = "Apakah tujuan masuk ke surau?";
+      teacherQuestionSub.textContent = isClassMode
+        ? `Membawa Kelas: ${teacherClassFull} — Sentuh tujuan untuk merekod.`
+        : "Masuk Sendiri — Sentuh tujuan untuk merekod.";
+      teacherBackBtn.classList.remove("hidden");
+      teacherOptionsGrid.className = "fs-options-grid fs-cols-auto";
+
+      purposes.forEach((purpose) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fs-option-card";
+        btn.innerHTML = `
+          <span class="fs-option-icon" aria-hidden="true">${getPurposeIcon(purpose)}</span>
+          <span class="fs-option-text">${escapeHtml(purpose)}</span>
+        `;
+        btn.addEventListener("click", () => handleTeacherSubmit(purpose, btn));
+        teacherOptionsGrid.appendChild(btn);
+      });
+    }
+  }
+
+  async function handleTeacherSubmit(selectedPurpose, btnEl) {
+    if (isSubmittingTeacher || !activeTeacher) return;
+    resetInactivityTimer();
+    isSubmittingTeacher = true;
+
+    const allBtns = teacherOptionsGrid.querySelectorAll("button");
+    allBtns.forEach((b) => { b.disabled = true; });
+    btnEl.classList.add("active");
+    const textEl = btnEl.querySelector(".fs-option-text");
+    if (textEl) textEl.textContent = "Menyimpan...";
+
+    const classOrInfo = teacherMode === "class"
+      ? `Membawa Kelas: ${teacherClassFull}`
+      : "Guru / Staf (Sendiri)";
+
+    const logRecord = {
+      user_type: "guru",
+      barcode: activeTeacher.barcode,
+      full_name: activeTeacher.full_name,
+      class_or_info: classOrInfo,
+      purpose: selectedPurpose
+    };
+
+    try {
+      await insertSurauLog(logRecord);
+      saveCooldownTimestamp(activeTeacher.barcode, Date.now());
+      teacherSubmitted = true;
+
+      playBeep("success");
+      setFeedback(
+        "success",
+        `Kehadiran Direkod: ${logRecord.full_name}`,
+        `GURU (${logRecord.class_or_info}) • ${logRecord.purpose}`,
+        true
+      );
+      addToRecentFeed(logRecord);
+
+      // Show Full-Screen Confirmation
+      teacherStepLabel.textContent = "Selesai";
+      teacherProgressBar.style.width = "100%";
+      teacherDoneName.textContent = logRecord.full_name;
+      teacherDoneSummary.textContent = `${logRecord.class_or_info} • ${logRecord.purpose}`;
+      teacherQuestionView.classList.add("hidden");
+      teacherDoneView.classList.remove("hidden");
+
+      clearTimeout(autoCloseTimer);
+      autoCloseTimer = setTimeout(closeTeacherScreen, 3500);
+    } catch (err) {
+      const cooldownMatch = String(err.message || "").match(/COOLDOWN_ACTIVE:(\d+)/);
+      if (cooldownMatch) {
+        const secsLeft = parseInt(cooldownMatch[1], 10);
+        const teacherCode = activeTeacher.barcode;
+        saveCooldownTimestamp(teacherCode, Date.now() - (cooldownMs - secsLeft * 1000));
+        teacherSubmitted = true; // Keep the warning feedback banner on close
+        closeTeacherScreen();
+        playBeep("error");
+        setFeedback(
+          "warning",
+          "Imbasan Berulang Dikesan",
+          `Barkod ${teacherCode} baru sahaja direkodkan. Sila tunggu ${formatRemainingTime(secsLeft)} sebelum imbas semula.`,
+          true
+        );
+        return;
+      }
+
+      console.error(err);
+      playBeep("error");
+      alert("Gagal merekod kehadiran guru: " + err.message);
+      renderTeacherStep();
+    } finally {
+      isSubmittingTeacher = false;
+    }
+  }
+
+  teacherBackBtn.addEventListener("click", () => {
+    if (isSubmittingTeacher) return;
+    resetInactivityTimer();
+
+    if (teacherStep === "purpose") {
+      teacherStep = teacherMode === "class" ? "stream" : "mode";
+    } else if (teacherStep === "stream") {
+      teacherStep = "standard";
+    } else if (teacherStep === "standard") {
+      teacherStep = "mode";
+    }
+    renderTeacherStep();
+  });
+
+  // ==========================================
+  // FULL-SCREEN NORMAL GUEST WIZARD (VIS-TETAMU)
   // ==========================================
   function getGuestOptionIcon(label) {
     const t = String(label || "").toLowerCase();
@@ -417,6 +676,13 @@
   // ==========================================
   // UI HELPERS
   // ==========================================
+  function resetIdleFeedback() {
+    clearTimeout(feedbackTimer);
+    feedbackBox.className = "feedback-box idle";
+    feedbackTitle.textContent = "Menunggu Imbasan";
+    feedbackDetail.textContent = "Imbas kad E-SEKEMAS atau barkod pelawat untuk merekod penggunaan surau.";
+  }
+
   function setFeedback(status, title, detail, autoReset = false) {
     clearTimeout(feedbackTimer);
     feedbackBox.className = `feedback-box ${status}`;
@@ -424,11 +690,7 @@
     feedbackDetail.textContent = detail;
 
     if (autoReset) {
-      feedbackTimer = setTimeout(() => {
-        feedbackBox.className = "feedback-box idle";
-        feedbackTitle.textContent = "Menunggu Imbasan";
-        feedbackDetail.textContent = "Imbas kad E-SEKEMAS atau barkod pelawat untuk merekod penggunaan surau.";
-      }, 5000);
+      feedbackTimer = setTimeout(resetIdleFeedback, 5000);
     }
   }
 
@@ -493,6 +755,7 @@
 
   function isOverlayOpen() {
     return (
+      !teacherScreen.classList.contains("hidden") ||
       !guestScreen.classList.contains("hidden") ||
       !contractorScreen.classList.contains("hidden") ||
       !vipScreen.classList.contains("hidden")
@@ -534,6 +797,42 @@
   // ==========================================
   // FULL-SCREEN OPEN / CLOSE CONTROLLERS
   // ==========================================
+  function openTeacherScreen(person) {
+    clearOverlayTimers();
+    barcodeInput.blur();
+    activeTeacher = person;
+    teacherStep = "mode";
+    teacherMode = "";
+    teacherStandard = "";
+    teacherClassFull = "";
+    teacherSubmitted = false;
+    isSubmittingTeacher = false;
+
+    teacherDoneView.classList.add("hidden");
+    teacherQuestionView.classList.remove("hidden");
+    renderTeacherStep();
+
+    document.body.classList.add("overlay-open");
+    teacherScreen.classList.remove("hidden");
+    teacherScreen.scrollTop = 0;
+    resetInactivityTimer();
+  }
+
+  function closeTeacherScreen() {
+    clearOverlayTimers();
+    const shouldResetFeedback = !teacherSubmitted;
+    teacherScreen.classList.add("hidden");
+    teacherDoneView.classList.add("hidden");
+    teacherQuestionView.classList.remove("hidden");
+    activeTeacher = null;
+    teacherSubmitted = false;
+    document.body.classList.remove("overlay-open");
+    if (shouldResetFeedback) {
+      resetIdleFeedback();
+    }
+    focusScanner();
+  }
+
   function openGuestScreen() {
     clearOverlayTimers();
     barcodeInput.blur();
@@ -613,10 +912,14 @@
   }
 
   function closeAllOverlays() {
+    if (!teacherScreen.classList.contains("hidden")) closeTeacherScreen();
     if (!guestScreen.classList.contains("hidden")) closeGuestScreen();
     if (!contractorScreen.classList.contains("hidden")) closeContractorScreen();
     if (!vipScreen.classList.contains("hidden")) closeVipScreen();
   }
+
+  closeTeacherScreenBtn.addEventListener("click", closeTeacherScreen);
+  teacherDoneBtn.addEventListener("click", closeTeacherScreen);
 
   closeGuestScreenBtn.addEventListener("click", closeGuestScreen);
   guestDoneBtn.addEventListener("click", closeGuestScreen);
@@ -739,6 +1042,14 @@
         return;
       }
 
+      // 3. Teachers (TEA-*) open full-screen interactive wizard
+      if (person.user_type === "guru") {
+        setFeedback("idle", "Menunggu Pengesahan Guru", `${person.full_name} sedang melengkapkan pilihan kehadiran.`);
+        openTeacherScreen(person);
+        return;
+      }
+
+      // 4. Students (STU-*) log immediately
       const logRecord = {
         user_type: person.user_type,
         barcode: person.barcode,
