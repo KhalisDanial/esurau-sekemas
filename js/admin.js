@@ -1,0 +1,442 @@
+(() => {
+  const cfg = window.ESURAU_CONFIG;
+  const db = window.db;
+
+  // Views & Auth Elements
+  const loginView = document.getElementById("login-view");
+  const dashboardView = document.getElementById("dashboard-view");
+  const loginForm = document.getElementById("login-form");
+  const loginEmailInput = document.getElementById("login-email");
+  const loginPasswordInput = document.getElementById("login-password");
+  const loginSubmitBtn = document.getElementById("login-submit-btn");
+  const loginErrorBox = document.getElementById("login-error");
+  const loginErrorText = document.getElementById("login-error-text");
+  const adminEmailDisplay = document.getElementById("admin-email-display");
+  const logoutBtn = document.getElementById("logout-btn");
+
+  // Filter Elements
+  const filterStart = document.getElementById("filter-start");
+  const filterEnd = document.getElementById("filter-end");
+  const filterType = document.getElementById("filter-type");
+  const filterPurpose = document.getElementById("filter-purpose");
+  const filterSearch = document.getElementById("filter-search");
+  const btnToday = document.getElementById("btn-today");
+  const btnMonth = document.getElementById("btn-month");
+  const btnRefresh = document.getElementById("btn-refresh");
+  const btnCsv = document.getElementById("btn-csv");
+  const btnPrint = document.getElementById("btn-print");
+
+  // KPI, Chart Image & Table Elements
+  const kpiTotal = document.getElementById("kpi-total");
+  const kpiMurid = document.getElementById("kpi-murid");
+  const kpiGuru = document.getElementById("kpi-guru");
+  const kpiTetamu = document.getElementById("kpi-tetamu");
+  const dailyChartImg = document.getElementById("daily-chart-img");
+  const purposeChartImg = document.getElementById("purpose-chart-img");
+  const tableCount = document.getElementById("table-count");
+  const logsTbody = document.getElementById("logs-tbody");
+  const printRangeLabel = document.getElementById("print-range-label");
+
+  // State
+  let fetchedLogs = [];
+  let filteredLogs = [];
+  let dailyChartInstance = null;
+  let purposeChartInstance = null;
+
+  // ==========================================
+  // DATE HELPERS (MALAYSIA TIMEZONE)
+  // ==========================================
+  function getMalaysiaDateStr(dateObj = new Date()) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kuala_Lumpur",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(dateObj);
+  }
+
+  function formatMalaysiaTime(isoString) {
+    return new Date(isoString).toLocaleTimeString("ms-MY", {
+      timeZone: "Asia/Kuala_Lumpur",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+  }
+
+  function setMonthRange() {
+    const today = getMalaysiaDateStr();
+    const firstOfMonth = today.slice(0, 8) + "01";
+    filterStart.value = firstOfMonth;
+    filterEnd.value = today;
+  }
+
+  function setTodayRange() {
+    const today = getMalaysiaDateStr();
+    filterStart.value = today;
+    filterEnd.value = today;
+  }
+
+  function populatePurposeFilter() {
+    (cfg.purposes || []).forEach((p) => {
+      const opt = document.createElement("option");
+      opt.value = p;
+      opt.textContent = p;
+      filterPurpose.appendChild(opt);
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // ==========================================
+  // AUTHENTICATION & ACCESS CHECK
+  // ==========================================
+  function isAllowedAdmin(email) {
+    const normalized = String(email || "").trim().toLowerCase();
+    return (cfg.adminEmails || []).map((e) => e.toLowerCase()).includes(normalized);
+  }
+
+  function showLoginError(msg) {
+    loginErrorText.textContent = msg;
+    loginErrorBox.classList.remove("hidden");
+  }
+
+  function hideLoginError() {
+    loginErrorBox.classList.add("hidden");
+  }
+
+  async function applySession(session) {
+    if (!session || !session.user) {
+      loginView.classList.remove("hidden");
+      dashboardView.classList.add("hidden");
+      logoutBtn.classList.add("hidden");
+      adminEmailDisplay.classList.add("hidden");
+      return;
+    }
+
+    const email = session.user.email;
+    if (!isAllowedAdmin(email)) {
+      await db.auth.signOut();
+      showLoginError(`Akaun ${email} tidak dibenarkan mengakses Panel Admin E-Surau.`);
+      return;
+    }
+
+    hideLoginError();
+    adminEmailDisplay.textContent = email;
+    adminEmailDisplay.classList.remove("hidden");
+    logoutBtn.classList.remove("hidden");
+    loginView.classList.add("hidden");
+    dashboardView.classList.remove("hidden");
+
+    await loadLogs();
+  }
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideLoginError();
+
+    const email = loginEmailInput.value.trim();
+    const password = loginPasswordInput.value;
+
+    if (!isAllowedAdmin(email)) {
+      showLoginError("E-mel ini tidak didaftarkan sebagai admin E-Surau.");
+      return;
+    }
+
+    loginSubmitBtn.disabled = true;
+    loginSubmitBtn.textContent = "Menyemak...";
+
+    try {
+      const { data, error } = await db.auth.signInWithPassword({ email, password });
+      if (error) {
+        showLoginError("Log masuk gagal: " + error.message);
+      } else {
+        await applySession(data.session);
+      }
+    } finally {
+      loginSubmitBtn.disabled = false;
+      loginSubmitBtn.textContent = "Log Masuk";
+    }
+  });
+
+  logoutBtn.addEventListener("click", async () => {
+    await db.auth.signOut();
+    loginForm.reset();
+    await applySession(null);
+  });
+
+  // ==========================================
+  // DATA FETCHING & FILTERING
+  // ==========================================
+  async function loadLogs() {
+    const start = filterStart.value;
+    const end = filterEnd.value;
+
+    logsTbody.innerHTML = `<tr><td colspan="8" class="empty-state">Memuatkan data...</td></tr>`;
+
+    const PAGE_SIZE = 1000;
+    let allRows = [];
+    let from = 0;
+
+    while (true) {
+      let query = db
+        .from("surau_logs")
+        .select("*")
+        .order("scanned_at", { ascending: false })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (start) query = query.gte("log_date", start);
+      if (end) query = query.lte("log_date", end);
+
+      const { data, error } = await query;
+      if (error) {
+        logsTbody.innerHTML = `<tr><td colspan="8" class="empty-state">Ralat memuatkan data: ${escapeHtml(error.message)}</td></tr>`;
+        return;
+      }
+
+      allRows = allRows.concat(data || []);
+      if (!data || data.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+
+    fetchedLogs = allRows;
+    applyLocalFilters();
+  }
+
+  function applyLocalFilters() {
+    const typeVal = filterType.value;
+    const purposeVal = filterPurpose.value;
+    const searchVal = filterSearch.value.trim().toLowerCase();
+
+    filteredLogs = fetchedLogs.filter((row) => {
+      if (typeVal !== "all" && row.user_type !== typeVal) return false;
+      if (purposeVal !== "all" && row.purpose !== purposeVal) return false;
+      if (searchVal) {
+        const hay = `${row.full_name} ${row.class_or_info || ""} ${row.barcode || ""} ${row.purpose || ""}`.toLowerCase();
+        if (!hay.includes(searchVal)) return false;
+      }
+      return true;
+    });
+
+    printRangeLabel.textContent = `Tempoh: ${filterStart.value || "-"} hingga ${filterEnd.value || "-"} | Jumlah Rekod: ${filteredLogs.length}`;
+
+    renderKpis();
+    renderCharts();
+    renderTable();
+  }
+
+  // ==========================================
+  // RENDER KPI CARDS
+  // ==========================================
+  function renderKpis() {
+    const total = filteredLogs.length;
+    const murid = filteredLogs.filter((r) => r.user_type === "murid").length;
+    const guru = filteredLogs.filter((r) => r.user_type === "guru").length;
+    const tetamu = filteredLogs.filter((r) => r.user_type === "tetamu").length;
+
+    kpiTotal.textContent = total;
+    kpiMurid.textContent = murid;
+    kpiGuru.textContent = guru;
+    kpiTetamu.textContent = tetamu;
+    tableCount.textContent = `${total} rekod`;
+  }
+
+  // ==========================================
+  // RENDER CHARTS & PRINT SNAPSHOTS
+  // ==========================================
+  function syncPrintChartImages() {
+    if (dailyChartInstance && dailyChartImg) {
+      dailyChartImg.src = dailyChartInstance.toBase64Image("image/png", 1);
+    }
+    if (purposeChartInstance && purposeChartImg) {
+      purposeChartImg.src = purposeChartInstance.toBase64Image("image/png", 1);
+    }
+  }
+
+  function renderCharts() {
+    // 1. Daily Usage Bar Chart
+    const dailyMap = {};
+    filteredLogs.forEach((r) => {
+      dailyMap[r.log_date] = (dailyMap[r.log_date] || 0) + 1;
+    });
+    const dailyLabels = Object.keys(dailyMap).sort();
+    const dailyValues = dailyLabels.map((d) => dailyMap[d]);
+
+    if (dailyChartInstance) dailyChartInstance.destroy();
+    dailyChartInstance = new Chart(document.getElementById("daily-chart"), {
+      type: "bar",
+      data: {
+        labels: dailyLabels,
+        datasets: [
+          {
+            label: "Bilangan Pengguna",
+            data: dailyValues,
+            backgroundColor: "#10b981",
+            borderRadius: 6,
+            maxBarThickness: 48
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        devicePixelRatio: 2,
+        animation: {
+          onComplete: syncPrintChartImages
+        },
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
+    });
+
+    // 2. Purpose Breakdown Doughnut Chart
+    const purposeMap = {};
+    filteredLogs.forEach((r) => {
+      const key = r.purpose || "Lain-lain";
+      purposeMap[key] = (purposeMap[key] || 0) + 1;
+    });
+    const purposeLabels = Object.keys(purposeMap);
+    const purposeValues = purposeLabels.map((k) => purposeMap[k]);
+
+    if (purposeChartInstance) purposeChartInstance.destroy();
+    purposeChartInstance = new Chart(document.getElementById("purpose-chart"), {
+      type: "doughnut",
+      data: {
+        labels: purposeLabels,
+        datasets: [
+          {
+            data: purposeValues,
+            backgroundColor: ["#059669", "#2563eb", "#d97706", "#7c3aed", "#e11d48"]
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        devicePixelRatio: 2,
+        animation: {
+          onComplete: syncPrintChartImages
+        },
+        plugins: {
+          legend: { position: "bottom" }
+        }
+      }
+    });
+  }
+
+  // ==========================================
+  // RENDER TABLE & DELETE RECORD
+  // ==========================================
+  function renderTable() {
+    if (filteredLogs.length === 0) {
+      logsTbody.innerHTML = `<tr><td colspan="8" class="empty-state">Tiada rekod ditemui bagi tapisan ini.</td></tr>`;
+      return;
+    }
+
+    logsTbody.innerHTML = filteredLogs
+      .map((row, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${escapeHtml(row.log_date)}</td>
+          <td>${formatMalaysiaTime(row.scanned_at)}</td>
+          <td><strong>${escapeHtml(row.full_name)}</strong></td>
+          <td><span class="type-tag type-${escapeHtml(row.user_type)}">${escapeHtml(row.user_type)}</span></td>
+          <td>${escapeHtml(row.class_or_info || "-")}</td>
+          <td>${escapeHtml(row.purpose || "-")}</td>
+          <td class="no-print">
+            <button type="button" class="btn-delete" data-id="${row.id}">Padam</button>
+          </td>
+        </tr>
+      `)
+      .join("");
+  }
+
+  logsTbody.addEventListener("click", async (e) => {
+    const btn = e.target.closest(".btn-delete");
+    if (!btn) return;
+
+    const id = btn.dataset.id;
+    if (!confirm("Padam rekod kehadiran ini secara kekal?")) return;
+
+    const { error } = await db.from("surau_logs").delete().eq("id", id);
+    if (error) {
+      alert("Gagal memadam rekod: " + error.message);
+      return;
+    }
+    await loadLogs();
+  });
+
+  // ==========================================
+  // EXPORT CSV & PRINT PDF
+  // ==========================================
+  btnCsv.addEventListener("click", () => {
+    if (filteredLogs.length === 0) {
+      alert("Tiada rekod untuk dieksport.");
+      return;
+    }
+
+    const headers = ["Bil", "Tarikh", "Masa", "Nama Penuh", "Kategori", "Barkod", "Kelas / Maklumat", "Tujuan"];
+    const rows = filteredLogs.map((r, i) => [
+      i + 1,
+      r.log_date,
+      formatMalaysiaTime(r.scanned_at),
+      r.full_name,
+      r.user_type,
+      r.barcode || "",
+      r.class_or_info || "",
+      r.purpose || ""
+    ]);
+
+    const csvContent = [headers, ...rows]
+      .map((cols) => cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+      .join("\r\n");
+
+    const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Laporan_ESurau_${filterStart.value || "semua"}_${filterEnd.value || "semua"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  btnPrint.addEventListener("click", () => {
+    syncPrintChartImages();
+    setTimeout(() => window.print(), 80);
+  });
+
+  window.addEventListener("beforeprint", syncPrintChartImages);
+
+  // ==========================================
+  // EVENT LISTENERS & INIT
+  // ==========================================
+  btnToday.addEventListener("click", () => {
+    setTodayRange();
+    loadLogs();
+  });
+
+  btnMonth.addEventListener("click", () => {
+    setMonthRange();
+    loadLogs();
+  });
+
+  btnRefresh.addEventListener("click", loadLogs);
+  filterStart.addEventListener("change", loadLogs);
+  filterEnd.addEventListener("change", loadLogs);
+  filterType.addEventListener("change", applyLocalFilters);
+  filterPurpose.addEventListener("change", applyLocalFilters);
+  filterSearch.addEventListener("input", applyLocalFilters);
+
+  populatePurposeFilter();
+  setMonthRange();
+
+  db.auth.getSession().then(({ data }) => {
+    applySession(data.session);
+  });
+})();

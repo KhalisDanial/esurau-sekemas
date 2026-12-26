@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Admin | E-Surau SEKEMAS</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">🕌</div>
+      <div>
+        <h1>Panel Admin E-Surau</h1>
+        <p class="subtitle">Laporan Penggunaan &amp; Kehadiran Surau SEKEMAS</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <span id="admin-email-display" class="admin-email hidden"></span>
+      <a href="index.html" class="btn btn-outline">Kembali ke Kiosk</a>
+      <button type="button" id="logout-btn" class="btn btn-danger hidden">Log Keluar</button>
+    </div>
+  </header>
+
+  <!-- Login View -->
+  <main id="login-view" class="login-wrapper">
+    <section class="card login-card">
+      <h2>Log Masuk Admin E-Surau</h2>
+      <p class="login-desc">Akses terhad kepada pentadbir surau yang berdaftar sahaja.</p>
+
+      <form id="login-form" class="guest-form">
+        <div class="form-group">
+          <label for="login-email">E-mel Admin</label>
+          <input type="email" id="login-email" required placeholder="nama@gmail.com" autocomplete="username" />
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Kata Laluan</label>
+          <input type="password" id="login-password" required placeholder="Masukkan kata laluan" autocomplete="current-password" />
+        </div>
+
+        <div id="login-error" class="feedback-box error hidden">
+          <div id="login-error-text" class="feedback-detail"></div>
+        </div>
+
+        <button type="submit" id="login-submit-btn" class="btn btn-primary btn-full">
+          Log Masuk
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Dashboard View -->
+  <main id="dashboard-view" class="admin-layout hidden">
+    <!-- Print-Only Official Report Header -->
+    <div class="print-header">
+      <div class="print-school">SEKOLAH KEBANGSAAN MUHAMMAD SAMAN (SEKEMAS)</div>
+      <h2>LAPORAN PENGGUNAAN SURAU (E-SURAU)</h2>
+      <p id="print-range-label"></p>
+    </div>
+
+    <!-- Filter & Export Toolbar -->
+    <section class="card toolbar-card no-print">
+      <div class="filter-grid">
+        <div class="form-group">
+          <label for="filter-start">Tarikh Mula</label>
+          <input type="date" id="filter-start" />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-end">Tarikh Akhir</label>
+          <input type="date" id="filter-end" />
+        </div>
+
+        <div class="form-group">
+          <label for="filter-type">Kategori</label>
+          <select id="filter-type">
+            <option value="all">Semua Kategori</option>
+            <option value="murid">Murid</option>
+            <option value="guru">Guru / Staf</option>
+            <option value="tetamu">Tetamu</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="filter-purpose">Tujuan</label>
+          <select id="filter-purpose">
+            <option value="all">Semua Tujuan</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="filter-search">Carian Nama / Kelas</label>
+          <input type="text" id="filter-search" placeholder="Cari nama, kelas, agensi..." />
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <div class="quick-range-group">
+          <button type="button" id="btn-today" class="btn btn-secondary btn-sm">Hari Ini</button>
+          <button type="button" id="btn-month" class="btn btn-secondary btn-sm">Bulan Ini</button>
+          <button type="button" id="btn-refresh" class="btn btn-primary btn-sm">Tapis &amp; Muat Semula</button>
+        </div>
+
+        <div class="export-group">
+          <button type="button" id="btn-csv" class="btn btn-secondary btn-sm">Muat Turun CSV</button>
+          <button type="button" id="btn-print" class="btn btn-primary btn-sm">Cetak / Simpan PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid">
+      <div class="card kpi-card kpi-total">
+        <span class="kpi-label">Jumlah Penggunaan</span>
+        <strong id="kpi-total" class="kpi-value">0</strong>
+      </div>
+      <div class="card kpi-card kpi-murid">
+        <span class="kpi-label">Murid</span>
+        <strong id="kpi-murid" class="kpi-value">0</strong>
+      </div>
+      <div class="card kpi-card kpi-guru">
+        <span class="kpi-label">Guru / Staf</span>
+        <strong id="kpi-guru" class="kpi-value">0</strong>
+      </div>
+      <div class="card kpi-card kpi-tetamu">
+        <span class="kpi-label">Tetamu</span>
+        <strong id="kpi-tetamu" class="kpi-value">0</strong>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="charts-grid">
+      <div class="card chart-card">
+        <h3>Trend Penggunaan Harian</h3>
+        <div class="chart-wrap">
+          <canvas id="daily-chart"></canvas>
+          <img id="daily-chart-img" class="print-chart-img" alt="Trend Penggunaan Harian" />
+        </div>
+      </div>
+
+      <div class="card chart-card">
+        <h3>Pecahan Mengikut Tujuan</h3>
+        <div class="chart-wrap">
+          <canvas id="purpose-chart"></canvas>
+          <img id="purpose-chart-img" class="print-chart-img" alt="Pecahan Mengikut Tujuan" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Records Table -->
+    <section class="card table-card">
+      <div class="feed-header">
+        <h2>Senarai Rekod Kehadiran Surau</h2>
+        <span id="table-count" class="count-badge">0 rekod</span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Bil</th>
+              <th>Tarikh</th>
+              <th>Masa</th>
+              <th>Nama Penuh</th>
+              <th>Kategori</th>
+              <th>Kelas / Maklumat</th>
+              <th>Tujuan</th>
+              <th class="no-print">Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody">
+            <tr>
+              <td colspan="8" class="empty-state">Memuatkan rekod...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Print-Only Official Signature Block -->
+    <section class="print-signatures">
+      <div class="sig-box">
+        <p>Disediakan oleh,</p>
+        <div class="sig-line"></div>
+        <p><strong>Penyelaras / Admin E-Surau</strong><br />SK Muhammad Saman (SEKEMAS)</p>
+      </div>
+      <div class="sig-box">
+        <p>Disahkan oleh,</p>
+        <div class="sig-line"></div>
+        <p><strong>Guru Besar / Penolong Kanan</strong><br />SK Muhammad Saman (SEKEMAS)</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

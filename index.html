@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Surau | SEKEMAS</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">🕌</div>
+      <div>
+        <h1>E-Surau SEKEMAS</h1>
+        <p class="subtitle">Sistem Kehadiran &amp; Penggunaan Surau</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+    <div class="clock-box">
+        <div id="live-time" class="live-time">--:--:--</div>
+        <div id="live-date" class="live-date">Memuatkan tarikh...</div>
+    </div>
+    <a href="https://esekemas.vercel.app" class="btn btn-outline">Hub E-SEKEMAS</a>
+    <a href="admin.html" class="btn btn-outline">Panel Admin</a>
+    </div>
+  </header>
+
+  <main class="kiosk-layout">
+    <!-- Left / Main Scanner Panel -->
+    <section class="card scanner-card">
+      <div class="purpose-section">
+        <span class="section-label">Tujuan Penggunaan Semasa:</span>
+        <div id="purpose-pills" class="purpose-pills"></div>
+      </div>
+
+      <div class="scan-box">
+        <label for="barcode-input" class="scan-instruction">
+          Sila Imbas Kad Identiti Murid atau Guru
+        </label>
+        <input
+          type="text"
+          id="barcode-input"
+          class="barcode-input"
+          placeholder="Imbas barkod di sini..."
+          autocomplete="off"
+          autofocus
+        />
+        <p class="scan-hint">
+          Pengimbas sedia aktif. Tekan <strong>Enter</strong> jika menaip ID secara manual.
+        </p>
+      </div>
+
+      <!-- Status Feedback Box -->
+      <div id="feedback-box" class="feedback-box idle">
+        <div id="feedback-title" class="feedback-title">Menunggu Imbasan</div>
+        <div id="feedback-detail" class="feedback-detail">
+          Imbas kad E-SEKEMAS untuk merekod penggunaan surau.
+        </div>
+      </div>
+
+      <div class="guest-cta">
+        <button type="button" id="open-guest-btn" class="btn btn-guest">
+          + Daftar Tetamu (Tiada Barkod)
+        </button>
+      </div>
+    </section>
+
+    <!-- Right / Live Session Activity Feed -->
+    <aside class="card feed-card">
+      <div class="feed-header">
+        <h2>Rekod Sesi Ini</h2>
+        <span id="session-count" class="count-badge">0</span>
+      </div>
+      <ul id="recent-list" class="recent-list">
+        <li class="empty-state">Belum ada imbasan dalam sesi ini.</li>
+      </ul>
+    </aside>
+  </main>
+
+  <!-- Guest Check-In Modal -->
+  <div id="guest-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guest-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="guest-modal-title">Daftar Kehadiran Tetamu</h2>
+        <button type="button" id="close-guest-btn" class="icon-close" aria-label="Tutup">&times;</button>
+      </div>
+
+      <form id="guest-form" class="guest-form">
+        <div class="form-group">
+          <label for="guest-name">Nama Penuh *</label>
+          <input type="text" id="guest-name" required placeholder="Contoh: Ahmad bin Ali" />
+        </div>
+
+        <div class="form-group">
+          <label for="guest-info">Agensi / Hubungan *</label>
+          <input type="text" id="guest-info" required placeholder="Contoh: Ibu Bapa / Pelawat / PPD" />
+        </div>
+
+        <div class="form-group">
+          <label for="guest-purpose">Tujuan Penggunaan *</label>
+          <select id="guest-purpose" required></select>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="cancel-guest-btn" class="btn btn-secondary">Batal</button>
+          <button type="submit" id="submit-guest-btn" class="btn btn-primary">Rekod Kehadiran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/scanner.js"></script>
+</body>
+</html>
